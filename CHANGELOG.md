@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.1.1 — 2026-11-08
+
+- SSH asks only for the host key types recorded in known_hosts: a server that offers ECDSA first no longer fails as a "key mismatch" against its recorded ed25519 key.
+
 ## 0.1.0 — 2026-11-08
 
 - First version: one round lists what runs (Kubernetes manifests from a GitLab repository, and containers on hosts through a read-only SSH probe), compares each image with the newest stable release upstream (Docker Hub, GitHub, Gitea/Forgejo, GitLab) and sends a direct message on Mastodon with the versions that are new since the last message; nothing new, no message. Meant to run every hour, with upstream tags cached for 6 hours. Once a day (or once a week), a report with everything behind, the versions announced since the previous report marked new.

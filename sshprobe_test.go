@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/pem"
 	"net"
@@ -27,6 +29,10 @@ func sshServer(t *testing.T, client ssh.PublicKey, output string) (addr string, 
 		}
 		return nil, os.ErrPermission
 	}}
+	// an ECDSA key first: the client must still pick the recorded ed25519 one
+	ek, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	es, _ := ssh.NewSignerFromKey(ek)
+	cfg.AddHostKey(es)
 	cfg.AddHostKey(hs)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

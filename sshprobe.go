@@ -74,11 +74,56 @@ func newSSHConfig(keyFile, knownHostsFile string) (*ssh.ClientConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("known_hosts: %w", err)
 	}
+	algos, err := knownAlgorithms(knownHostsFile)
+	if err != nil {
+		return nil, err
+	}
 	return &ssh.ClientConfig{
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: hk, // unknown or changed host keys are refused
-		Timeout:         15 * time.Second,
+		// ask only for the key types known_hosts has: a server offering ECDSA first
+		// would otherwise fail as a "key mismatch" against a recorded ed25519 key
+		HostKeyAlgorithms: algos,
+		Timeout:           15 * time.Second,
 	}, nil
+}
+
+// knownAlgorithms: host key algorithms for the key types in a known_hosts file.
+func knownAlgorithms(path string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- known_hosts path from the operator's configuration
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(a ...string) {
+		for _, x := range a {
+			if !seen[x] {
+				seen[x] = true
+				out = append(out, x)
+			}
+		}
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		typ := f[1]
+		if strings.HasPrefix(f[0], "@") && len(f) >= 4 { // @cert-authority / @revoked
+			typ = f[2]
+		}
+		switch typ {
+		case ssh.KeyAlgoRSA:
+			add(ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256)
+		default:
+			add(typ)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("known_hosts %s has no keys", path)
+	}
+	return out, nil
 }
 
 func (p *SSHProbe) Items(ctx context.Context) ([]Item, []string) {
