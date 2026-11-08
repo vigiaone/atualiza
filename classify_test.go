@@ -95,6 +95,8 @@ excalidraw/excalidraw         latest-only
 		"excalidraw/excalidraw":        {Pattern: "excalidraw/excalidraw", Kind: "latest-only"},
 		"ghcr.io/owner/repo/sub":       {Pattern: "ghcr.io/owner/repo/sub", Kind: "github", Target: "owner/repo"},
 		"nextcloud":                    {Pattern: "nextcloud", Kind: "hub", Target: "nextcloud"},
+		"docker.io/wasimaster/13ft":    {Pattern: "docker.io/wasimaster/13ft", Kind: "hub", Target: "wasimaster/13ft"},
+		"docker.io/library/redis":      {Pattern: "docker.io/library/redis", Kind: "hub", Target: "redis"},
 	}
 	for name, want := range cases {
 		if got := where(rules, name); !reflect.DeepEqual(got, want) {

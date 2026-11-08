@@ -115,7 +115,8 @@ func where(rules []Rule, name string) Rule {
 			return Rule{Pattern: name, Kind: "github", Target: p[0] + "/" + p[1]}
 		}
 	}
-	return Rule{Pattern: name, Kind: "hub", Target: name}
+	hub := strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
+	return Rule{Pattern: name, Kind: "hub", Target: hub}
 }
 
 // Upstream fetches release tags, at most once per (kind, target) in a round.
