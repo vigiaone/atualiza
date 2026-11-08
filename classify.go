@@ -38,9 +38,10 @@ var buildRE = regexp.MustCompile(`^-(\d+)$`)
 // tag is a parsed version tag: "version-2026.5.1" -> {"", [2026 5 1], ""};
 // "34-apache" -> {"", [34], "-apache"}.
 type tag struct {
-	pre  string
-	nums []int
-	suf  string
+	pre   string
+	nums  []int
+	suf   string
+	build bool // the last component is a build/revision suffix ("-3")
 }
 
 func parseTag(s string) (tag, bool) {
@@ -56,11 +57,12 @@ func parseTag(s string) (tag, bool) {
 	nums := splitNums(m[2])
 	suf := m[3]
 	// a numeric build/revision counts as one more component: 11146-1, 11.6-0
+	build := false
 	if b := buildRE.FindStringSubmatch(suf); b != nil {
 		n, _ := strconv.Atoi(b[1])
-		nums, suf = append(nums, n), ""
+		nums, suf, build = append(nums, n), "", true
 	}
-	return tag{pre, nums, suf}, true
+	return tag{pre, nums, suf, build}, true
 }
 
 func splitNums(s string) []int {
@@ -243,7 +245,12 @@ func classify(cur string, tags []string) Verdict {
 		if f := full(top, cands); len(f.nums) > 0 {
 			top = f
 		}
-		return Verdict{Status: StBehind, Latest: top.tag, Level: level(c.nums, top.nums)}
+		lv := level(c.nums, top.nums)
+		// same release, newer build/revision (stable-11248-2 -> stable-11248-3): a patch
+		if c.build && len(top.nums) == len(c.nums) && hasPrefix(top.nums, c.nums[:len(c.nums)-1]) {
+			lv = "patch"
+		}
+		return Verdict{Status: StBehind, Latest: top.tag, Level: lv}
 	}
 	return Verdict{Status: StOK, Latest: top.tag}
 }

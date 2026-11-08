@@ -3,6 +3,11 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.1.2 — 2026-11-08
+
+- Images of one project that run the same version in the same places and move the same way (Jitsi's web, jvb, prosody...) are one line in the message.
+- A newer build of the same release (`stable-11248-2` to `stable-11248-3`) is a patch, not a minor.
+
 ## 0.1.1 — 2026-11-08
 
 - SSH asks only for the host key types recorded in known_hosts: a server that offers ECDSA first no longer fails as a "key mismatch" against its recorded ed25519 key.

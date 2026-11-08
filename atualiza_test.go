@@ -185,7 +185,7 @@ func TestReportDue(t *testing.T) {
 func TestMessagesSplit(t *testing.T) {
 	var ups []Update
 	for i := 0; i < 30; i++ {
-		ups = append(ups, Update{Image: fmt.Sprintf("example/app-%02d", i), Tag: "1.0.0", Latest: "1.1.0", Level: "minor", Where: []string{"k8s:app"}})
+		ups = append(ups, Update{Image: fmt.Sprintf("example/app-%02d", i), Tag: "1.0.0", Latest: "1.1.0", Level: "minor", Where: []string{fmt.Sprintf("k8s:app-%02d", i)}})
 	}
 	ups[0].Status, ups[0].Pin, ups[0].Level = StFloating, "1.0.9", "pin"
 	ups[1].Data = true
@@ -493,5 +493,22 @@ func TestUpstreamCache(t *testing.T) {
 	u := mk(stale)
 	if tags, _ := u.Tags(context.Background(), "hub", "x/y"); calls != 1 || tags[0] != "2.0.0" || !u.Cached["hub x/y"].At.Equal(now) {
 		t.Errorf("stale cache not refreshed: calls=%d tags=%v", calls, tags)
+	}
+}
+
+func TestCollapse(t *testing.T) {
+	var ups []Update
+	for _, n := range []string{"web", "jvb", "prosody"} {
+		ups = append(ups, Update{Image: "ghcr.io/jitsi/" + n, Tag: "stable-1-2", Latest: "stable-1-3", Status: StBehind, Level: "patch", Where: []string{"zulu/video"}})
+	}
+	ups = append(ups, Update{Image: "ghcr.io/jitsi/jibri", Tag: "stable-1-2", Latest: "stable-1-3", Status: StBehind, Level: "patch", Where: []string{"tango/other"}})
+	ups = append(ups, Update{Image: "nginx", Tag: "1", Latest: "2", Level: "major", Where: []string{"a"}}, Update{Image: "redis", Tag: "1", Latest: "2", Level: "major", Where: []string{"a"}})
+	got := collapse(ups)
+	if len(got) != 4 || strings.Join(got[0].Group, ",") != "web,jvb,prosody" || len(got[1].Group) != 1 {
+		t.Fatalf("collapse: %+v", got)
+	}
+	line := updateLine(got[0], tr("en"))
+	if !strings.HasPrefix(line, "• ghcr.io/jitsi/{web, jvb, prosody} stable-1-2 → stable-1-3 (patch)") {
+		t.Errorf("line: %q", line)
 	}
 }

@@ -30,6 +30,7 @@ func TestClassify(t *testing.T) {
 		// not in versions.py: a build number next to semver, and a moving tag as the newest
 		{"1.30.4", []string{"9536", "1.30.5", "1.30.4"}, Verdict{StBehind, "1.30.5", "patch", ""}},
 		{"12.0.1", []string{"12.1", "12.1.0", "12.0.1"}, Verdict{StBehind, "12.1.0", "minor", ""}},
+		{"stable-11248-2", []string{"stable-11248-3", "stable-11248-2", "stable-11000-5"}, Verdict{StBehind, "stable-11248-3", "patch", ""}},
 		{"6.2-alpine", []string{"6.2.1-alpine", "7.4-alpine", "6.2-alpine"}, Verdict{StFloating, "6.2.1-alpine", "pin", "6.2.1-alpine"}},
 	}
 	for _, c := range cases {

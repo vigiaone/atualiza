@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,7 +55,11 @@ func updateLine(u Update, t map[string]string) string {
 	if u.New {
 		mark = "🆕"
 	}
-	fmt.Fprintf(&b, "%s %s %s → %s", mark, shortImage(u.Image), u.Tag, u.Latest)
+	name := shortImage(u.Image)
+	if len(u.Group) > 1 {
+		name = path.Dir(name) + "/{" + strings.Join(u.Group, ", ") + "}"
+	}
+	fmt.Fprintf(&b, "%s %s %s → %s", mark, name, u.Tag, u.Latest)
 	var tags []string
 	if u.Level != "" && u.Level != "pin" {
 		tags = append(tags, u.Level)
@@ -74,7 +79,28 @@ func updateLine(u Update, t map[string]string) string {
 
 // messages: header + one block per update, split so each post fits in limit
 // characters including the mentions and the "(1/3)" marker.
+// collapse: images of one project that run the same version in the same places
+// and move the same way (jitsi web, jvb, prosody...) become one line.
+func collapse(ups []Update) []Update {
+	var out []Update
+	idx := map[string]int{}
+	for _, u := range ups {
+		k := strings.Join([]string{path.Dir(u.Image), u.Tag, u.Latest, u.Status, u.Level, u.Pin,
+			fmt.Sprint(u.Data, u.New), strings.Join(u.Where, ",")}, "|")
+		base := path.Base(u.Image)
+		if i, ok := idx[k]; ok && strings.Contains(u.Image, "/") {
+			out[i].Group = append(out[i].Group, base)
+			continue
+		}
+		u.Group = []string{base}
+		idx[k] = len(out)
+		out = append(out, u)
+	}
+	return out
+}
+
 func messages(header string, ups []Update, footer []string, mentions string, limit int, t map[string]string) []string {
+	ups = collapse(ups)
 	blocks := []string{header}
 	for _, u := range ups {
 		blocks = append(blocks, updateLine(u, t))

@@ -99,7 +99,8 @@ type Update struct {
 	Level  string
 	Pin    string
 	Data   bool
-	New    bool // in the report: announced since the last one
+	New    bool     // in the report: announced since the last one
+	Group  []string // in a message: sibling images folded into this line (last path element)
 	Where  []string
 }
 
