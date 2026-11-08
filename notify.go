@@ -24,6 +24,7 @@ var texts = map[string]map[string]string{
 		"pin":        "moving tag, pin %s",
 		"unreach":    "Could not check: %s",
 		"part":       "(%d/%d)",
+		"more":       "… and %d more. Full list: %s",
 	},
 	"pt": {
 		"news_one":   "1 versão nova para atualizar:",
@@ -34,6 +35,7 @@ var texts = map[string]map[string]string{
 		"pin":        "tag móvel, fixar %s",
 		"unreach":    "Não consegui olhar: %s",
 		"part":       "(%d/%d)",
+		"more":       "… e mais %d. Lista completa: %s",
 	},
 }
 
@@ -55,10 +57,7 @@ func updateLine(u Update, t map[string]string) string {
 	if u.New {
 		mark = "🆕"
 	}
-	name := shortImage(u.Image)
-	if len(u.Group) > 1 {
-		name = path.Dir(name) + "/{" + strings.Join(u.Group, ", ") + "}"
-	}
+	name := groupName(u)
 	fmt.Fprintf(&b, "%s %s %s → %s", mark, name, u.Tag, u.Latest)
 	var tags []string
 	if u.Level != "" && u.Level != "pin" {
@@ -79,6 +78,15 @@ func updateLine(u Update, t map[string]string) string {
 
 // messages: header + one block per update, split so each post fits in limit
 // characters including the mentions and the "(1/3)" marker.
+// groupName: "ghcr.io/jitsi/{jvb, web}" for a collapsed line, the image otherwise.
+func groupName(u Update) string {
+	name := shortImage(u.Image)
+	if len(u.Group) > 1 {
+		name = path.Dir(name) + "/{" + strings.Join(u.Group, ", ") + "}"
+	}
+	return name
+}
+
 // collapse: images of one project that run the same version in the same places
 // and move the same way (jitsi web, jvb, prosody...) become one line.
 func collapse(ups []Update) []Update {
@@ -97,6 +105,23 @@ func collapse(ups []Update) []Update {
 		out = append(out, u)
 	}
 	return out
+}
+
+// short: with a page to link to, a message that doesn't fit in one post becomes
+// one post with the first lines and the link, instead of a thread.
+func short(header string, ups []Update, mentions string, limit int, link string, t map[string]string) []string {
+	ups = collapse(ups)
+	body := header
+	for i, u := range ups {
+		line := updateLine(u, t)
+		rest := len(ups) - i
+		tail := fmt.Sprintf(t["more"], rest, link)
+		if utf8.RuneCountInString(mentions+"\n\n"+body+"\n\n"+line+"\n\n"+tail) > limit {
+			return []string{mentions + "\n\n" + body + "\n\n" + tail}
+		}
+		body += "\n\n" + line
+	}
+	return []string{mentions + "\n\n" + body}
 }
 
 func messages(header string, ups []Update, footer []string, mentions string, limit int, t map[string]string) []string {

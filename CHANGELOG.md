@@ -3,6 +3,11 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.0 — 2026-11-08
+
+- **The page**: `atualiza serve` shows the last round's table, behind a sign-in on the Mastodon instance that only lets in the roles in `ATUALIZA_ROLES`. Only the username and role are read; the token is revoked right after; sessions are a signed cookie; sign-ins and refusals go to `access.jsonl`. What is behind comes first, new since the last report marked; `?all=1` lists every image.
+- **Shorter messages**: past `ATUALIZA_MAX_CHARS` (1200), with `ATUALIZA_REPORT_URL` set, the message is one post with the first lines and a link to the page instead of a thread.
+
 ## 0.1.3 — 2026-11-08
 
 - When an upstream fails (down, or GitHub's 60 requests an hour without a token), the tags from the cache answer even if they are old, instead of the image dropping out of the round.

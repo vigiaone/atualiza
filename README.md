@@ -32,8 +32,9 @@ Every hour, one round:
   pve1/db
 ```
 
-Each round also writes `report.json` with everything it saw; a page with that table, behind a
-sign-in, is the next step.
+Each round also writes `report.json` with everything it saw, and `atualiza serve` shows it as a
+table, behind a sign-in on the Mastodon instance that only some roles pass. When a message would
+be longer than 1200 characters it carries the first lines and a link to that page.
 
 ## Adding and removing what is watched
 
@@ -92,6 +93,32 @@ from cron, every hour. `-dry-run` prints the messages without sending them or to
 Upstream tags are kept for `ATUALIZA_UPSTREAM_TTL` (6 hours) between rounds, so hourly rounds stay
 well under Docker Hub's anonymous limit; a new release shows up within that time.
 
+### 4. The page (optional)
+
+An application on the instance (Preferences → Development, scope `profile` only, redirect URI
+`https://<your host>/auth/callback`), then:
+
+```sh
+docker run -d --restart unless-stopped --name atualiza-web -p 127.0.0.1:8096:8080 \
+  -v atualiza-data:/data --env-file /etc/atualiza/web.env \
+  --health-cmd "/atualiza serve -healthcheck" \
+  registry.gutocarvalho.net/images/atualiza:0.2.0-BUILD serve
+```
+
+behind your TLS proxy. It reads the same data volume as the rounds and writes only `access.jsonl`
+(who signed in, who was refused). Only the username and role are read from the instance, and the
+token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to it.
+
+| Variable (serve) | Default | |
+|---|---|---|
+| `ATUALIZA_BASE_URL` | | public URL of the page |
+| `ATUALIZA_INSTANCE` | `ATUALIZA_MASTODON_URL` | where people sign in |
+| `ATUALIZA_CLIENT_ID`, `ATUALIZA_CLIENT_SECRET` | | the application |
+| `ATUALIZA_SECRET` | | 32+ random characters, signs the cookies |
+| `ATUALIZA_ROLES` | | roles let in, `Admin, Engineers` (case does not matter) |
+| `ATUALIZA_SESSION_TTL` | `4h` | |
+| `ATUALIZA_LISTEN` | `:8080` | |
+
 ### All variables
 
 | Variable | Default | |
@@ -117,6 +144,8 @@ well under Docker Hub's anonymous limit; a new release shows up within that time
 | `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`; sent by the first round at or after that hour |
 | `ATUALIZA_UPSTREAM_TTL` | `6h` | how long upstream tags are reused; `0` asks every round |
 | `ATUALIZA_PUSH_URL` | | Uptime Kuma push monitor: up after a round, down when it fails |
+| `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and a link (with `ATUALIZA_REPORT_URL`) |
+| `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
 | `ATUALIZA_DATA` | `/data` | `state.json`, `report.json` and `upstream.json` (the tag cache) |
 
 ## Architecture
@@ -147,7 +176,7 @@ go test ./...  # no network needed: fake GitLab, Docker Hub, GitHub, Mastodon an
 
 The tests check the version comparison against the cases of the script it replaces, the whole
 round end to end (dry run, news, silence when there is nothing new, the daily report), the tag
-cache, message
+cache, the page (sign-in with a fake instance, a refused role, a forged cookie, escaping), message
 splitting at the instance's limit, and that the SSH client refuses an unknown host key.
 
 CI runs the shared security jobs (Semgrep, gosec, govulncheck, Trivy, gitleaks, hadolint,

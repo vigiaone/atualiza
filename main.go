@@ -41,6 +41,9 @@ type config struct {
 	watchFile string
 
 	mastoURL, mastoToken, notifyTo string
+
+	maxChars  int
+	reportURL string
 }
 
 func env(k, def string) string {
@@ -71,7 +74,13 @@ func loadConfig() (*config, error) {
 		mastoURL:      env("ATUALIZA_MASTODON_URL", ""),
 		mastoToken:    env("ATUALIZA_MASTODON_TOKEN", ""),
 		notifyTo:      env("ATUALIZA_NOTIFY_TO", ""),
+		reportURL:     env("ATUALIZA_REPORT_URL", env("ATUALIZA_BASE_URL", "")),
 	}
+	mc, err := strconv.Atoi(env("ATUALIZA_MAX_CHARS", "1200"))
+	if err != nil || mc < 200 {
+		return nil, fmt.Errorf("ATUALIZA_MAX_CHARS: a number of characters, at least 200")
+	}
+	c.maxChars = mc
 	for _, s := range strings.Fields(env("ATUALIZA_SOURCES", "")) {
 		if s != "k8s" && s != "ssh" && s != "watch" {
 			return nil, fmt.Errorf("ATUALIZA_SOURCES: unknown source %q (k8s, ssh, watch)", s)
@@ -90,7 +99,6 @@ func loadConfig() (*config, error) {
 	if c.sources["watch"] && c.watchFile == "" {
 		return nil, fmt.Errorf("source watch needs ATUALIZA_WATCH")
 	}
-	var err error
 	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
 		return nil, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
 	}
@@ -151,8 +159,22 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
+	}
+	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		os.Args = append(os.Args[:1], os.Args[2:]...)
+		flag.Parse()
+		log.SetFlags(0)
+		if *healthcheck {
+			resp, err := http.Get("http://127.0.0.1" + env("ATUALIZA_LISTEN", ":8080") + "/healthz")
+			if err != nil || resp.StatusCode != http.StatusOK {
+				os.Exit(1)
+			}
+			return
+		}
+		log.Fatal(serve())
 	}
 	flag.Parse()
 	if *showVersion {
@@ -323,6 +345,16 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	if c.mastoURL != "" {
 		limit = m.Limit(ctx)
 	}
+	if c.maxChars > 0 {
+		limit = min(limit, c.maxChars)
+	}
+	say := func(h string, list []Update, footer []string) []string {
+		parts := messages(h, list, footer, mentions, limit, t)
+		if len(parts) > 1 && c.reportURL != "" {
+			return short(h, list, mentions, limit, c.reportURL, t)
+		}
+		return parts
+	}
 	if summary {
 		// everything behind; the ones announced since the last report (or now) marked new
 		fresh := st.since(st.LastReportAt)
@@ -342,13 +374,13 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 		if len(notes) > 0 {
 			footer = append(footer, fmt.Sprintf(t["unreach"], strings.Join(notes, "; ")))
 		}
-		parts = messages(h, marked, footer, mentions, limit, t)
+		parts = say(h, marked, footer)
 	} else if len(news) > 0 {
 		h := t["news_one"]
 		if len(news) > 1 {
 			h = fmt.Sprintf(t["news_many"], len(news))
 		}
-		parts = messages(h, news, nil, mentions, limit, t)
+		parts = say(h, news, nil)
 	}
 	log.Printf("%d images, %d behind, %d new, summary=%v", len(items), len(ups), len(news), summary)
 

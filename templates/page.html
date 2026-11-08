@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>atualiza</title>
+<link rel="stylesheet" href="/style.css?v={{.Version}}">
+</head>
+<body>
+<header>
+  <h1>atualiza</h1>
+  {{if .Account}}<form method="post" action="/logout" class="who"><span>@{{.Account}}</span> <button>{{.T.logout}}</button></form>{{end}}
+</header>
+<main>
+{{if .Error}}
+  <section class="box"><h2>{{index .T (printf "err_%s" .Error)}}</h2><p><a href="/">{{.T.back}}</a></p></section>
+{{else if .Login}}
+  <section class="box">
+    <p>{{.T.lede}}</p>
+    <p><a class="btn" href="/login">{{.T.login}}</a></p>
+    <p class="small">{{.T.login_note}}</p>
+  </section>
+{{else if .NoReport}}
+  <section class="box"><p>{{.T.no_report}}</p></section>
+{{else}}
+  <p class="meta">{{printf .T.updated .Updated}} · <span class="b">{{len .Behind}}</span> {{.T.lines_behind}}</p>
+  {{if .Behind}}
+  <table>
+    <thead><tr><th>{{.T.col_image}}</th><th>{{.T.col_current}}</th><th>{{.T.col_latest}}</th><th>{{.T.col_level}}</th><th>{{.T.col_where}}</th></tr></thead>
+    <tbody>
+    {{range .Behind}}
+      <tr>
+        <td>{{if .New}}<span class="new">{{$.T.new}}</span> {{end}}{{gname .}}</td>
+        <td class="v">{{.Tag}}</td>
+        <td class="v">{{.Latest}}{{if .Pin}}<br><span class="small">{{$.T.pin}} {{.Pin}}</span>{{end}}</td>
+        <td><span class="lv {{.Level}}">{{.Level}}</span>{{if .Data}} <span class="data">{{$.T.keeps_data}}</span>{{end}}</td>
+        <td class="small">{{join .Where ", "}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="box">{{.T.all_ok}}</p>{{end}}
+
+  <p class="meta">{{if .All}}<a href="/">{{.T.show_behind}}</a>{{else}}<a href="/?all=1">{{.T.show_all}}</a>{{end}}
+  · {{range $k, $n := .Counts}}<span class="st">{{$k}} {{$n}}</span> {{end}}</p>
+
+  {{if .All}}
+  <table class="all">
+    <thead><tr><th>{{.T.col_where}}</th><th>{{.T.col_image}}</th><th>{{.T.col_current}}</th><th>{{.T.col_latest}}</th><th>{{.T.col_status}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr><td class="small">{{.Source}}:{{.Where}}{{if .Container}} ({{.Container}}){{end}}</td><td>{{short .Image}}</td><td class="v">{{.Tag}}</td><td class="v">{{.Verdict.Latest}}</td><td><span class="st">{{.Verdict.Status}}</span> {{.Verdict.Level}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  {{if .Notes}}<section class="notes"><h3>{{.T.notes}}</h3><ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{end}}
+</main>
+<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a></footer>
+</body>
+</html>

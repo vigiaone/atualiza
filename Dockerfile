@@ -5,6 +5,7 @@ COPY go.mod go.sum VERSION ./
 RUN go mod download
 COPY *.go CHANGELOG.md ./
 COPY internal ./internal
+COPY templates ./templates
 ARG BUILD=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o /atualiza . && mkdir -p /out/data
 
@@ -15,4 +16,6 @@ COPY --from=build /atualiza /atualiza
 # /data keeps state.json and report.json; owned by the app's user so a new volume takes this owner
 COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
+# one round by default (cron); `serve` for the page (healthcheck: serve -healthcheck)
+EXPOSE 8080
 ENTRYPOINT ["/atualiza"]
