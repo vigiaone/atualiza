@@ -1,0 +1,307 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Rule says where an image's releases live, when it isn't the obvious place
+// (ghcr.io/<owner>/<repo> -> GitHub releases; anything else -> Docker Hub).
+//
+// Rules file, one per line, first match wins ("*" at the end matches a prefix,
+// "{name}" in the target is the image's last path element):
+//
+//	ghcr.io/techarohq/anubis        github  TecharoHQ/anubis
+//	lscr.io/linuxserver/*           hub     linuxserver/{name}
+//	codeberg.org/forgejo/forgejo    gitea   https://codeberg.org|forgejo/forgejo
+//	registry.example.org/team/app   gitlab  https://gitlab.example.org|team/app
+//	registry.example.org/images/elk build   github elk-zone/elk
+//	registry.example.org/*          custom
+//	excalidraw/excalidraw           latest-only
+//	busybox                         ignore
+//
+// "build" is our own image of someone else's app: compared by base version
+// (0.17.3-ours-2 against v0.17.4) and reported as CUSTOM / CUSTOM-BEHIND.
+// "ignore" leaves the image out of the round altogether.
+type Rule struct {
+	Pattern string
+	Kind    string // github | hub | gitea | gitlab | build | custom | latest-only | ignore
+	Target  string
+	Build   string // for kind build: the source kind (github, hub, gitea, gitlab)
+}
+
+func (r Rule) match(name string) bool {
+	if p, ok := strings.CutSuffix(r.Pattern, "*"); ok {
+		return strings.HasPrefix(name, p)
+	}
+	return r.Pattern == name
+}
+
+func parseRules(rd io.Reader) ([]Rule, error) {
+	var out []Rule
+	sc := bufio.NewScanner(rd)
+	for n := 1; sc.Scan(); n++ {
+		line, _, _ := strings.Cut(sc.Text(), "#")
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		r := Rule{Pattern: f[0]}
+		if len(f) > 1 {
+			r.Kind = f[1]
+		}
+		switch r.Kind {
+		case "github", "hub", "gitea", "gitlab":
+			if len(f) != 3 {
+				return nil, fmt.Errorf("rules line %d: %s needs one target", n, r.Kind)
+			}
+			r.Target = f[2]
+		case "build":
+			if len(f) != 4 {
+				return nil, fmt.Errorf("rules line %d: build needs a kind and a target", n)
+			}
+			r.Build, r.Target = f[2], f[3]
+		case "custom", "latest-only", "ignore":
+			if len(f) != 2 {
+				return nil, fmt.Errorf("rules line %d: %s takes no target", n, r.Kind)
+			}
+		default:
+			return nil, fmt.Errorf("rules line %d: unknown kind %q", n, r.Kind)
+		}
+		if (r.Kind == "gitea" || r.Kind == "gitlab" || r.Build == "gitea" || r.Build == "gitlab") && !strings.Contains(r.Target, "|") {
+			return nil, fmt.Errorf("rules line %d: %s target is base-url|owner/repo", n, r.Kind)
+		}
+		out = append(out, r)
+	}
+	return out, sc.Err()
+}
+
+func loadRules(path string) ([]Rule, error) {
+	if path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return parseRules(f)
+}
+
+// where: the rule for an image, or the default one.
+func where(rules []Rule, name string) Rule {
+	for _, r := range rules {
+		if r.match(name) {
+			last := name[strings.LastIndex(name, "/")+1:]
+			r.Target = strings.ReplaceAll(r.Target, "{name}", last)
+			return r
+		}
+	}
+	if rest, ok := strings.CutPrefix(name, "ghcr.io/"); ok {
+		p := strings.SplitN(rest, "/", 3)
+		if len(p) >= 2 {
+			return Rule{Pattern: name, Kind: "github", Target: p[0] + "/" + p[1]}
+		}
+	}
+	return Rule{Pattern: name, Kind: "hub", Target: name}
+}
+
+// Upstream fetches release tags, at most once per (kind, target) in a round.
+type Upstream struct {
+	HTTP        *http.Client
+	GitHubToken string
+	UserAgent   string
+	Hub         string // Docker Hub API base (tests point it elsewhere)
+	GitHub      string // GitHub API base
+
+	mu    sync.Mutex
+	cache map[string]result
+}
+
+type result struct {
+	tags []string
+	err  error
+}
+
+var errNotFound = errors.New("not found")
+
+func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error) {
+	u.mu.Lock()
+	if u.cache == nil {
+		u.cache = map[string]result{}
+	}
+	if r, ok := u.cache[key]; ok {
+		u.mu.Unlock()
+		return r.tags, r.err
+	}
+	u.mu.Unlock()
+	t, err := f()
+	u.mu.Lock()
+	u.cache[key] = result{t, err}
+	u.mu.Unlock()
+	return t, err
+}
+
+// Tags of a source kind/target, newest first as the upstream lists them.
+func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, error) {
+	return u.once(kind+" "+target, func() ([]string, error) {
+		switch kind {
+		case "hub":
+			return u.hubTags(ctx, target)
+		case "github":
+			return u.githubTags(ctx, target)
+		case "gitea":
+			base, repo, _ := strings.Cut(target, "|")
+			return u.giteaTags(ctx, base, repo)
+		case "gitlab":
+			base, repo, _ := strings.Cut(target, "|")
+			return u.gitlabTags(ctx, base, repo)
+		}
+		return nil, fmt.Errorf("unknown source %q", kind)
+	})
+}
+
+func (u *Upstream) getJSON(ctx context.Context, rawURL string, auth string, v any) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", u.UserAgent)
+	req.Header.Set("Accept", "application/json")
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	resp, err := u.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return errNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: status %d", strings.SplitN(rawURL, "?", 2)[0], resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+}
+
+func (u *Upstream) hubTags(ctx context.Context, repo string) ([]string, error) {
+	if !strings.Contains(repo, "/") {
+		repo = "library/" + repo
+	}
+	next := u.Hub + "/v2/repositories/" + repo + "/tags/?page_size=100&ordering=last_updated"
+	var tags []string
+	for page := 0; page < 3 && next != ""; page++ {
+		var d struct {
+			Next    string `json:"next"`
+			Results []struct {
+				Name string `json:"name"`
+			} `json:"results"`
+		}
+		if err := u.getJSON(ctx, next, "", &d); err != nil {
+			return nil, err
+		}
+		for _, r := range d.Results {
+			tags = append(tags, r.Name)
+		}
+		next = d.Next
+	}
+	return tags, nil
+}
+
+type release struct {
+	Tag        string `json:"tag_name"`
+	Prerelease bool   `json:"prerelease"`
+	Draft      bool   `json:"draft"`
+}
+
+func stable(rs []release) []string {
+	var out []string
+	for _, r := range rs {
+		if !r.Prerelease && !r.Draft {
+			out = append(out, r.Tag)
+		}
+	}
+	return out
+}
+
+func (u *Upstream) githubTags(ctx context.Context, repo string) ([]string, error) {
+	auth := ""
+	if u.GitHubToken != "" {
+		auth = "Bearer " + u.GitHubToken
+	}
+	var rs []release
+	if err := u.getJSON(ctx, u.GitHub+"/repos/"+repo+"/releases?per_page=30", auth, &rs); err != nil {
+		return nil, err
+	}
+	return stable(rs), nil
+}
+
+func (u *Upstream) giteaTags(ctx context.Context, base, repo string) ([]string, error) {
+	var rs []release
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v1/repos/"+repo+"/releases?limit=30", "", &rs); err != nil {
+		return nil, err
+	}
+	return stable(rs), nil
+}
+
+func (u *Upstream) gitlabTags(ctx context.Context, base, project string) ([]string, error) {
+	var rs []struct {
+		Tag      string `json:"tag_name"`
+		Upcoming bool   `json:"upcoming_release"`
+	}
+	p := url.PathEscape(project)
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v4/projects/"+p+"/releases?per_page=30", "", &rs); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range rs {
+		if !r.Upcoming {
+			out = append(out, r.Tag)
+		}
+	}
+	return out, nil
+}
+
+// Check one image: where its releases live, fetch them, classify.
+func (u *Upstream) Check(ctx context.Context, rules []Rule, name, cur string) Verdict {
+	r := where(rules, name)
+	switch r.Kind {
+	case "custom":
+		return Verdict{Status: StCustom}
+	case "latest-only":
+		return Verdict{Status: StLatestOnly}
+	case "build":
+		tags, err := u.Tags(ctx, r.Build, r.Target)
+		if err != nil {
+			return Verdict{Status: StCustom, Latest: "?"}
+		}
+		return classifyCustom(cur, tags)
+	}
+	tags, err := u.Tags(ctx, r.Kind, r.Target)
+	// a project with no GitHub releases: fall back to the Docker Hub tags of the same name
+	if r.Kind == "github" && (err == nil && len(tags) == 0 || errors.Is(err, errNotFound)) && !strings.Contains(name, ".") {
+		tags, err = u.Tags(ctx, "hub", name)
+	}
+	if errors.Is(err, errNotFound) && r.Kind == "hub" {
+		return Verdict{Status: StLocal} // built on the host ("pwgen:local")
+	}
+	if err != nil {
+		return Verdict{Status: StUnknown}
+	}
+	return classify(cur, tags)
+}
+
+func parseRulesString(s string) ([]Rule, error) { return parseRules(strings.NewReader(s)) }

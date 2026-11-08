@@ -1,0 +1,6 @@
+# Software that isn't a container image we can see. One per line:
+# name        current (version, or json:<url>#<field.path>)                 kind    target
+peertube      json:https://tube.example.org/api/v1/config#serverVersion     github  Chocobozzz/PeerTube
+mastodon      json:https://social.example.org/api/v2/instance#version       github  mastodon/mastodon
+gitlab        json:https://gitlab.example.org/api/v4/version#version        gitlab  https://gitlab.com|gitlab-org/gitlab
+pmg           8.2.1                                                         github  proxmox/pmg-api

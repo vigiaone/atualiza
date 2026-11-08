@@ -1,0 +1,11 @@
+# Where an image's releases live, when it isn't the obvious place.
+# Default: ghcr.io/<owner>/<repo> -> GitHub releases of owner/repo; anything else -> Docker Hub.
+# pattern ("*" at the end = prefix)      kind         target
+ghcr.io/techarohq/anubis                 github       TecharoHQ/anubis
+lscr.io/linuxserver/*                    hub          linuxserver/{name}
+codeberg.org/forgejo/forgejo             gitea        https://codeberg.org|forgejo/forgejo
+registry.example.org/images/elk          build        github elk-zone/elk
+registry.example.org/*                   custom
+excalidraw/excalidraw                    latest-only
+# leave out of the round altogether
+busybox                                  ignore

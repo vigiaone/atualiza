@@ -1,0 +1,143 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Watch is software that doesn't run as a container image we can see (a package
+// on a VM, an appliance, the GitLab omnibus...). Watch file, one per line:
+//
+//	# name     current                                          kind    target
+//	peertube   json:https://tube.example/api/v1/config#serverVersion  github  Chocobozzz/PeerTube
+//	pmg        8.2.1                                            gitlab  https://git.example|pmg/pmg
+//
+// current is either the version itself (update the line when you upgrade) or
+// json:<url>#<field.path>, read on every round. kind/target as in the rules file
+// (github, hub, gitea, gitlab).
+type Watch struct {
+	Name, Current, Kind, Target string
+}
+
+func parseWatch(rd io.Reader) ([]Watch, error) {
+	var out []Watch
+	sc := bufio.NewScanner(rd)
+	for n := 1; sc.Scan(); n++ {
+		// "#" also separates a JSON field (json:url#field), so a comment is a
+		// line starting with "#" or a " #" after the fields
+		line := sc.Text()
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		if i := strings.Index(line, " #"); i >= 0 {
+			line = line[:i]
+		}
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) != 4 {
+			return nil, fmt.Errorf("watch line %d: name current kind target", n)
+		}
+		w := Watch{f[0], f[1], f[2], f[3]}
+		switch w.Kind {
+		case "github", "hub":
+		case "gitea", "gitlab":
+			if !strings.Contains(w.Target, "|") {
+				return nil, fmt.Errorf("watch line %d: %s target is base-url|owner/repo", n, w.Kind)
+			}
+		default:
+			return nil, fmt.Errorf("watch line %d: unknown kind %q", n, w.Kind)
+		}
+		if strings.HasPrefix(w.Current, "json:") && !strings.Contains(w.Current, "#") {
+			return nil, fmt.Errorf("watch line %d: json:<url>#<field>", n)
+		}
+		out = append(out, w)
+	}
+	return out, sc.Err()
+}
+
+// current version of a watch entry: literal, or read from a JSON endpoint.
+func (w Watch) current(ctx context.Context, hc *http.Client, ua string) (string, error) {
+	spec, ok := strings.CutPrefix(w.Current, "json:")
+	if !ok {
+		return w.Current, nil
+	}
+	u, field, _ := strings.Cut(spec, "#")
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", ua)
+	req.Header.Set("Accept", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+	var v any
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&v); err != nil {
+		return "", err
+	}
+	for _, k := range strings.Split(field, ".") {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return "", fmt.Errorf("no field %q", field)
+		}
+		v = m[k]
+	}
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return "", fmt.Errorf("field %q is not a version", field)
+	}
+	return s, nil
+}
+
+// watchItems: one item per entry; entries whose current version can't be read
+// become notes.
+func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (items []Item, notes []string) {
+	for _, w := range ws {
+		cur, err := w.current(ctx, hc, ua)
+		if err != nil {
+			notes = append(notes, "watch "+w.Name+": "+err.Error())
+			continue
+		}
+		items = append(items, Item{Source: "watch", Where: w.Name, Image: w.Name, Tag: cur,
+			watch: &Rule{Pattern: w.Name, Kind: w.Kind, Target: w.Target}})
+	}
+	return items, notes
+}
+
+// checkWatch: versions of installed software often carry extras ("4.7.5+ours",
+// "8.2-1"): compare the plain version first, then by base version.
+func (u *Upstream) checkWatch(ctx context.Context, r Rule, cur string) Verdict {
+	tags, err := u.Tags(ctx, r.Kind, r.Target)
+	if err != nil {
+		return Verdict{Status: StUnknown}
+	}
+	if v := classify(cur, tags); v.Status != StUnknown {
+		return v
+	}
+	v := classifyCustom(cur, tags)
+	switch v.Status {
+	case StCustomBehind:
+		v.Status = StBehind
+	case StCustom:
+		if v.Latest == "?" {
+			return Verdict{Status: StUnknown}
+		}
+		v.Status = StOK
+	}
+	return v
+}

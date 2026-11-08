@@ -1,0 +1,4 @@
+# Hosts the probe runs on: name  address[:port]  [user, default root]
+# A Proxmox node also reports the containers inside its running LXCs and VMs.
+pve1          pve1.example.org:22
+mail          203.0.113.5:44400

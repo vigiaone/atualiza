@@ -1,0 +1,181 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var texts = map[string]map[string]string{
+	"en": {
+		"news_one":   "1 new version to update to:",
+		"news_many":  "%d new versions to update to:",
+		"summary":    "Weekly summary: %d images behind.",
+		"summary_ok": "Weekly summary: everything is up to date.",
+		"keeps_data": "keeps data",
+		"pin":        "moving tag, pin %s",
+		"unreach":    "Could not check: %s",
+		"part":       "(%d/%d)",
+	},
+	"pt": {
+		"news_one":   "1 versão nova para atualizar:",
+		"news_many":  "%d versões novas para atualizar:",
+		"summary":    "Resumo da semana: %d imagens atrás.",
+		"summary_ok": "Resumo da semana: tudo em dia.",
+		"keeps_data": "guarda dados",
+		"pin":        "tag móvel, fixar %s",
+		"unreach":    "Não consegui olhar: %s",
+		"part":       "(%d/%d)",
+	},
+}
+
+func tr(lang string) map[string]string {
+	if t, ok := texts[lang]; ok {
+		return t
+	}
+	return texts["en"]
+}
+
+// line for one update: "• nextcloud 31.0.8 → 32.0.1 (major, keeps data)\n  k8s:nextcloud"
+func updateLine(u Update, t map[string]string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "• %s %s → %s", shortImage(u.Image), u.Tag, u.Latest)
+	var tags []string
+	if u.Level != "" && u.Level != "pin" {
+		tags = append(tags, u.Level)
+	}
+	if u.Status == StFloating && u.Pin != "" {
+		tags = append(tags, fmt.Sprintf(t["pin"], u.Pin))
+	}
+	if u.Data {
+		tags = append(tags, t["keeps_data"])
+	}
+	if len(tags) > 0 {
+		b.WriteString(" (" + strings.Join(tags, ", ") + ")")
+	}
+	b.WriteString("\n  " + strings.Join(u.Where, ", "))
+	return b.String()
+}
+
+// messages: header + one block per update, split so each post fits in limit
+// characters including the mentions and the "(1/3)" marker.
+func messages(header string, ups []Update, footer []string, mentions string, limit int, t map[string]string) []string {
+	blocks := []string{header}
+	for _, u := range ups {
+		blocks = append(blocks, updateLine(u, t))
+	}
+	blocks = append(blocks, footer...)
+	room := limit - utf8.RuneCountInString(mentions) - 12 // mentions + "\n\n" + " (10/10)"
+	var parts []string
+	cur := ""
+	for _, b := range blocks {
+		if utf8.RuneCountInString(b) > room { // one huge line: cut it
+			b = string([]rune(b)[:room-1]) + "…"
+		}
+		if cur != "" && utf8.RuneCountInString(cur)+2+utf8.RuneCountInString(b) > room {
+			parts = append(parts, cur)
+			cur = ""
+		}
+		if cur != "" {
+			cur += "\n\n"
+		}
+		cur += b
+	}
+	if cur != "" {
+		parts = append(parts, cur)
+	}
+	for i := range parts {
+		p := mentions + "\n\n" + parts[i]
+		if len(parts) > 1 {
+			p += " " + fmt.Sprintf(t["part"], i+1, len(parts))
+		}
+		parts[i] = p
+	}
+	return parts
+}
+
+// Mastodon sends direct messages from the bot account.
+type Mastodon struct {
+	HTTP  *http.Client
+	Base  string
+	Token string
+	UA    string
+}
+
+func (m *Mastodon) do(ctx context.Context, method, path string, body io.Reader, ctype string, v any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(m.Base, "/")+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.Token)
+	req.Header.Set("User-Agent", m.UA)
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	resp, err := m.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+		return fmt.Errorf("mastodon %s: status %d: %s", path, resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	if v != nil {
+		return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(v)
+	}
+	return nil
+}
+
+// Limit: the instance's maximum post length (500 when it doesn't say).
+func (m *Mastodon) Limit(ctx context.Context) int {
+	var d struct {
+		Configuration struct {
+			Statuses struct {
+				MaxCharacters int `json:"max_characters"`
+			} `json:"statuses"`
+		} `json:"configuration"`
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v2/instance", nil, "", &d); err != nil || d.Configuration.Statuses.MaxCharacters < 100 {
+		return 500
+	}
+	return d.Configuration.Statuses.MaxCharacters
+}
+
+// Send the parts as a thread of direct messages.
+func (m *Mastodon) Send(ctx context.Context, parts []string) error {
+	reply := ""
+	for _, p := range parts {
+		f := url.Values{"status": {p}, "visibility": {"direct"}}
+		if reply != "" {
+			f.Set("in_reply_to_id", reply)
+		}
+		var st struct {
+			ID string `json:"id"`
+		}
+		if err := m.do(ctx, http.MethodPost, "/api/v1/statuses", bytes.NewBufferString(f.Encode()),
+			"application/x-www-form-urlencoded", &st); err != nil {
+			return err
+		}
+		reply = st.ID
+	}
+	return nil
+}
+
+// mentionsOf: "gutocarvalho, ana@other.social" -> "@gutocarvalho @ana@other.social"
+func mentionsOf(list string) string {
+	var out []string
+	for _, a := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' }) {
+		out = append(out, "@"+strings.TrimPrefix(a, "@"))
+	}
+	return strings.Join(out, " ")
+}

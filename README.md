@@ -1,0 +1,158 @@
+# atualiza
+
+Finds the software you run that has a newer stable release upstream, and tells the people who
+update it by direct message on Mastodon.
+
+Once a day, one round:
+
+1. **Lists what runs.** Kubernetes apps from the manifests in a GitLab repository; containers on
+   hosts through a read-only SSH probe (a Proxmox node also reports what runs inside its LXC
+   containers and VMs); and software that isn't a container, from a short watch file.
+2. **Asks upstream.** Docker Hub tags, GitHub, Gitea/Forgejo and GitLab releases. Pre-releases
+   are skipped; a tag is only compared with tags of the same shape (`34-apache` with
+   `34.0.2-apache`, never with `34.0.2`).
+3. **Says what is new.** One direct message (a thread when it is long) with the versions that
+   appeared since the last message: jump size (major, minor, patch), whether the app keeps data,
+   and every place the image runs. Once a week, the full list of what is behind.
+
+```
+@you
+
+3 new versions to update to:
+
+• n8nio/n8n 2.45.7 → 3.1.0 (major, keeps data)
+  k8s:n8n
+
+• mattermost/mattermost-team-edition 12.0.1 → 12.1.0 (minor, keeps data)
+  k8s:mattermost, k8s:mattermost-gcn
+
+• postgres 17 → 18.1 (major, moving tag, pin 17.6)
+  pve1/db
+```
+
+Each round also writes `report.json` with everything it saw; a page with that table, behind a
+sign-in, is the next step.
+
+## Adding and removing what is watched
+
+Most of it needs nothing: a new app in the Kubernetes repository or a new container on a host shows
+up in the next round. The rest is one line of text:
+
+| You want to | Do this |
+|---|---|
+| watch a new host | add `name address[:port]` to the targets file and install the probe there |
+| watch software that isn't a container (a package, an appliance, an omnibus) | add a line to the watch file |
+| stop watching an image | `pattern ignore` in the rules file |
+| point an image at its real releases | `pattern github owner/repo` (or `hub`, `gitea`, `gitlab`) in the rules file |
+| compare your own build of someone else's app | `pattern build github owner/repo` in the rules file |
+
+See [`examples/`](examples/) for the three files. Patterns ending in `*` match a prefix; the first
+matching rule wins.
+
+The watch file takes the current version either written down (update the line when you upgrade)
+or read on every round from a JSON endpoint, like `json:https://tube.example.org/api/v1/config#serverVersion`.
+
+## Install
+
+### 1. The bot account
+
+A Mastodon account marked as a bot, with a token of scope `write:statuses` only: it posts and
+nothing else (the post length limit comes from the public `/api/v2/instance`).
+
+### 2. The probe on each host
+
+```sh
+install -m 0755 probe/atualiza-probe /usr/local/sbin/atualiza-probe
+# in root's ~/.ssh/authorized_keys, the bot's public key with the probe as its only command:
+command="/usr/local/sbin/atualiza-probe",restrict ssh-ed25519 AAAA... atualiza
+```
+
+The key can do nothing but run the probe, and the probe only reads: `docker ps` on the host and,
+on a Proxmox node, inside running containers (`pct exec`) and VMs with the guest agent
+(`qm guest exec`). It skips the guests when `/etc/pve` doesn't answer, and holds a lock so a
+probe stuck on a hung cluster filesystem can't pile up.
+
+Record the host keys once (`ssh-keyscan -p PORT host >> known_hosts`, then check them): the bot
+refuses hosts it doesn't know and host keys that changed.
+
+### 3. Run it
+
+```sh
+docker run --rm \
+  -v atualiza-data:/data -v /etc/atualiza:/config:ro \
+  --env-file /etc/atualiza/env \
+  registry.gutocarvalho.net/images/atualiza:0.1.0-BUILD
+```
+
+from cron, once a day. `-dry-run` prints the messages without sending them or touching the state;
+`-summary` sends the weekly list now; `-table` prints every image, not only the ones behind.
+
+### All variables
+
+| Variable | Default | |
+|---|---|---|
+| `ATUALIZA_SOURCES` | | `k8s`, `ssh`, `watch`, separated by spaces |
+| `ATUALIZA_K8S_GITLAB` | | GitLab base URL of the manifests repository |
+| `ATUALIZA_K8S_PROJECT` | | its path, `group/k8s-config` |
+| `ATUALIZA_K8S_REF` | `main` | branch or tag |
+| `ATUALIZA_K8S_PATH` | `apps` | directory with one subdirectory per app (`<app>/deployment.yaml`) |
+| `ATUALIZA_K8S_TOKEN` | | only for a private repository (`read_repository`) |
+| `ATUALIZA_SSH_TARGETS` | | targets file |
+| `ATUALIZA_SSH_KEY` | | the bot's private key |
+| `ATUALIZA_SSH_KNOWN_HOSTS` | | known_hosts with every target |
+| `ATUALIZA_WATCH` | | watch file |
+| `ATUALIZA_RULES` | | rules file |
+| `ATUALIZA_INFRA` | `no` | `yes` to include databases, caches and base images |
+| `ATUALIZA_GITHUB_TOKEN` | | any token without scopes; avoids GitHub's anonymous rate limit |
+| `ATUALIZA_MASTODON_URL` | | the bot's instance |
+| `ATUALIZA_MASTODON_TOKEN` | | the bot's token |
+| `ATUALIZA_NOTIFY_TO` | | accounts to message, `alice, bob@other.example` |
+| `ATUALIZA_LANG` | `en` | `en` or `pt` |
+| `ATUALIZA_TIMEZONE` | `UTC` | for the summary day |
+| `ATUALIZA_SUMMARY_DAY` | `monday` | weekday of the full list, or `off` |
+| `ATUALIZA_PUSH_URL` | | Uptime Kuma push monitor: up after a round, down when it fails |
+| `ATUALIZA_DATA` | `/data` | `state.json` and `report.json` |
+
+## Architecture
+
+One Go binary that runs one round and exits; cron is the scheduler. No database: `state.json`
+keeps, per image and tag, the newest upstream version already announced, so a message only
+carries news and a version is never announced twice. Images that stop running are dropped from it.
+
+```
+k8s manifests (GitLab archive) ─┐
+SSH probe on each host ─────────┼─> items ─> upstream (Hub, GitHub, Gitea, GitLab) ─> verdicts
+watch file ─────────────────────┘                                                      │
+                                                   report.json <─┬─ state.json ─> DM thread
+```
+
+The Kubernetes source downloads the manifests directory as one archive from the GitLab API: no
+cluster credentials, only read access to the repository. Upstream lookups happen once per
+image and tag per round, eight at a time.
+
+## Testing and security
+
+```sh
+gofmt -l .     # must print nothing
+go vet ./...
+go test ./...  # no network needed: fake GitLab, Docker Hub, GitHub, Mastodon and SSH servers
+```
+
+The tests check the version comparison against the cases of the script it replaces, the whole
+round end to end (dry run, news, silence when there is nothing new, the weekly list), message
+splitting at the instance's limit, and that the SSH client refuses an unknown host key.
+
+CI runs the shared security jobs (Semgrep, gosec, govulncheck, Trivy, gitleaks, hadolint,
+yamllint, poutine) before the build.
+
+What the bot can reach, if it is taken over: its key runs only the read-only probe on each host,
+its Mastodon token only posts, and the Kubernetes source needs no credentials. The image is
+distroless and runs as a non-root user.
+
+## Bot account
+
+![avatar](docs/bot-avatar.png)
+
+## License
+
+AGPL-3.0-or-later. See [LICENSE](LICENSE).
