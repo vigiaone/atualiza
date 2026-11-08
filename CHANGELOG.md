@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.3 — 2026-11-08
+
+- Apps with a database or a persistent volume are marked "stateful" (was "keeps data" / "guarda dados").
+
 ## 0.2.2 — 2026-11-08
 
 - The page follows the bolha.io look (the same tokens as numeros): yellow accent, light and dark, a heading, four counters (images seen, behind, new since the report, major jumps) and the table in a card with the jumps as pills.

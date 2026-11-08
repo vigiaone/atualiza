@@ -97,7 +97,7 @@ func TestWebLoginAndTable(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Última rodada") {
 		t.Fatalf("after login: %d %s", code, body)
 	}
-	for _, want := range []string{"n8nio/n8n", "3.1.0", "NOVO", "guarda dados", "ghcr.io/jitsi/{jvb, web}", "mail: no access", "@ana", "&lt;script&gt;", "O que dá para <em>atualizar</em>", "<div class=\"val\">5</div>", "<div class=\"val\">4</div>"} {
+	for _, want := range []string{"n8nio/n8n", "3.1.0", "NOVO", "stateful", "ghcr.io/jitsi/{jvb, web}", "mail: no access", "@ana", "&lt;script&gt;", "O que dá para <em>atualizar</em>", "<div class=\"val\">5</div>", "<div class=\"val\">4</div>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("table lacks %q", want)
 		}

@@ -20,7 +20,7 @@ var texts = map[string]map[string]string{
 		"news_many":  "%d new versions to update to:",
 		"report":     "Report: %d new since the last one, %d images behind in all.",
 		"report_ok":  "Report: everything is up to date.",
-		"keeps_data": "keeps data",
+		"keeps_data": "stateful",
 		"pin":        "moving tag, pin %s",
 		"unreach":    "Could not check: %s",
 		"part":       "(%d/%d)",
@@ -31,7 +31,7 @@ var texts = map[string]map[string]string{
 		"news_many":  "%d versões novas para atualizar:",
 		"report":     "Relatório: %d novidades desde o último, %d imagens atrás no total.",
 		"report_ok":  "Relatório: tudo em dia.",
-		"keeps_data": "guarda dados",
+		"keeps_data": "stateful",
 		"pin":        "tag móvel, fixar %s",
 		"unreach":    "Não consegui olhar: %s",
 		"part":       "(%d/%d)",
@@ -46,7 +46,7 @@ func tr(lang string) map[string]string {
 	return texts["en"]
 }
 
-// line for one update: "• nextcloud 31.0.8 → 32.0.1 (major, keeps data)\n  k8s:nextcloud"
+// line for one update: "• nextcloud 31.0.8 → 32.0.1 (major, stateful)\n  k8s:nextcloud"
 // noMention: text from outside (image names, tags, hosts) never becomes a
 // mention: a zero-width space after "@" keeps it plain text.
 func noMention(s string) string { return strings.ReplaceAll(s, "@", "@\u200b") }

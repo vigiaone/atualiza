@@ -203,7 +203,7 @@ func TestMessagesSplit(t *testing.T) {
 			t.Errorf("part %d: mentions/marker: %q", i, p)
 		}
 	}
-	for _, want := range []string{"• example/app-00 1.0.0 → 1.1.0 (tag móvel, fixar 1.0.9)", "(minor, guarda dados)", "example/app-29", "footer", "…"} {
+	for _, want := range []string{"• example/app-00 1.0.0 → 1.1.0 (tag móvel, fixar 1.0.9)", "(minor, stateful)", "example/app-29", "footer", "…"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("messages lack %q", want)
 		}
@@ -300,7 +300,7 @@ func TestRunEndToEnd(t *testing.T) {
 	if p.Get("visibility") != "direct" || !strings.HasPrefix(msg, "@guto\n\n2 new versions") {
 		t.Errorf("post: %v", p)
 	}
-	for _, want := range []string{"nextcloud 31.0.8-apache → 32.0.1-apache (major, keeps data)", "k8s:nextcloud", "ghcr.io/acme/site v1.2.0 → v1.2.1 (patch)"} {
+	for _, want := range []string{"nextcloud 31.0.8-apache → 32.0.1-apache (major, stateful)", "k8s:nextcloud", "ghcr.io/acme/site v1.2.0 → v1.2.1 (patch)"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message lacks %q:\n%s", want, msg)
 		}

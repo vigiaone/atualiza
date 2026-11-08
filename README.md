@@ -12,7 +12,7 @@ Every hour, one round:
    are skipped; a tag is only compared with tags of the same shape (`34-apache` with
    `34.0.2-apache`, never with `34.0.2`).
 3. **Says what is new.** One direct message (a thread when it is long) with the versions that
-   appeared since the last message: jump size (major, minor, patch), whether the app keeps data,
+   appeared since the last message: jump size (major, minor, patch), whether the app stateful,
    and every place the image runs. Nothing new, no message.
 4. **Once a day, a report**: everything still behind, with the versions announced since the
    previous report marked 🆕.
@@ -22,10 +22,10 @@ Every hour, one round:
 
 3 new versions to update to:
 
-• n8nio/n8n 2.45.7 → 3.1.0 (major, keeps data)
+• n8nio/n8n 2.45.7 → 3.1.0 (major, stateful)
   k8s:n8n
 
-• mattermost/mattermost-team-edition 12.0.1 → 12.1.0 (minor, keeps data)
+• mattermost/mattermost-team-edition 12.0.1 → 12.1.0 (minor, stateful)
   k8s:mattermost, k8s:mattermost-gcn
 
 • postgres 17 → 18.1 (major, moving tag, pin 17.6)
