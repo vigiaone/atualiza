@@ -126,8 +126,30 @@ type Upstream struct {
 	Hub         string // Docker Hub API base (tests point it elsewhere)
 	GitHub      string // GitHub API base
 
+	// TTL > 0: tags fetched less than TTL ago (Cached, kept between rounds in the
+	// data directory) are reused. Hourly rounds would otherwise hit Docker Hub's
+	// anonymous limit; releases don't move that fast.
+	TTL    time.Duration
+	Cached map[string]CachedTags
+	now    func() time.Time
+
 	mu    sync.Mutex
 	cache map[string]result
+}
+
+// CachedTags: one upstream's tags and when they were fetched.
+type CachedTags struct {
+	At   time.Time `json:"at"`
+	Tags []string  `json:"tags"`
+}
+
+func loadCache(path string) map[string]CachedTags {
+	m := map[string]CachedTags{}
+	b, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- data dir from the operator's configuration
+	if err == nil {
+		_ = json.Unmarshal(b, &m) // a broken cache is just an empty one
+	}
+	return m
 }
 
 type result struct {
@@ -158,9 +180,29 @@ func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error
 // strings that look like a tag get through: a release name is free text upstream,
 // and it ends up in a direct message (an "@" there would mention someone).
 func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, error) {
-	return u.once(kind+" "+target, func() ([]string, error) {
+	k := kind + " " + target
+	return u.once(k, func() ([]string, error) {
+		now := time.Now()
+		if u.now != nil {
+			now = u.now()
+		}
+		u.mu.Lock()
+		c, ok := u.Cached[k]
+		u.mu.Unlock()
+		if ok && u.TTL > 0 && now.Sub(c.At) < u.TTL {
+			return c.Tags, nil
+		}
 		t, err := u.fetchTags(ctx, kind, target)
-		return validTags(t), err
+		t = validTags(t)
+		if err == nil && u.TTL > 0 {
+			u.mu.Lock()
+			if u.Cached == nil {
+				u.Cached = map[string]CachedTags{}
+			}
+			u.Cached[k] = CachedTags{At: now, Tags: t}
+			u.mu.Unlock()
+		}
+		return t, err
 	})
 }
 

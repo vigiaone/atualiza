@@ -3,7 +3,7 @@
 Finds the software you run that has a newer stable release upstream, and tells the people who
 update it by direct message on Mastodon.
 
-Once a day, one round:
+Every hour, one round:
 
 1. **Lists what runs.** Kubernetes apps from the manifests in a GitLab repository; containers on
    hosts through a read-only SSH probe (a Proxmox node also reports what runs inside its LXC
@@ -13,7 +13,9 @@ Once a day, one round:
    `34.0.2-apache`, never with `34.0.2`).
 3. **Says what is new.** One direct message (a thread when it is long) with the versions that
    appeared since the last message: jump size (major, minor, patch), whether the app keeps data,
-   and every place the image runs. Once a week, the full list of what is behind.
+   and every place the image runs. Nothing new, no message.
+4. **Once a day, a report**: everything still behind, with the versions announced since the
+   previous report marked 🆕.
 
 ```
 @you
@@ -84,8 +86,11 @@ docker run --rm \
   registry.gutocarvalho.net/images/atualiza:0.1.0-BUILD
 ```
 
-from cron, once a day. `-dry-run` prints the messages without sending them or touching the state;
-`-summary` sends the weekly list now; `-table` prints every image, not only the ones behind.
+from cron, every hour. `-dry-run` prints the messages without sending them or touching the state;
+`-report` sends the report now; `-table` prints every image, not only the ones behind.
+
+Upstream tags are kept for `ATUALIZA_UPSTREAM_TTL` (6 hours) between rounds, so hourly rounds stay
+well under Docker Hub's anonymous limit; a new release shows up within that time.
 
 ### All variables
 
@@ -108,16 +113,18 @@ from cron, once a day. `-dry-run` prints the messages without sending them or to
 | `ATUALIZA_MASTODON_TOKEN` | | the bot's token |
 | `ATUALIZA_NOTIFY_TO` | | accounts to message, `alice, bob@other.example` |
 | `ATUALIZA_LANG` | `en` | `en` or `pt` |
-| `ATUALIZA_TIMEZONE` | `UTC` | for the summary day |
-| `ATUALIZA_SUMMARY_DAY` | `monday` | weekday of the full list, or `off` |
+| `ATUALIZA_TIMEZONE` | `UTC` | for the report hour |
+| `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`; sent by the first round at or after that hour |
+| `ATUALIZA_UPSTREAM_TTL` | `6h` | how long upstream tags are reused; `0` asks every round |
 | `ATUALIZA_PUSH_URL` | | Uptime Kuma push monitor: up after a round, down when it fails |
-| `ATUALIZA_DATA` | `/data` | `state.json` and `report.json` |
+| `ATUALIZA_DATA` | `/data` | `state.json`, `report.json` and `upstream.json` (the tag cache) |
 
 ## Architecture
 
 One Go binary that runs one round and exits; cron is the scheduler. No database: `state.json`
-keeps, per image and tag, the newest upstream version already announced, so a message only
-carries news and a version is never announced twice. Images that stop running are dropped from it.
+keeps, per image and tag, the newest upstream version already announced (and a week of what was
+announced when, for the report), so a message only carries news and a version is never announced
+twice. Images that stop running are dropped from it.
 
 ```
 k8s manifests (GitLab archive) ─┐
@@ -139,7 +146,8 @@ go test ./...  # no network needed: fake GitLab, Docker Hub, GitHub, Mastodon an
 ```
 
 The tests check the version comparison against the cases of the script it replaces, the whole
-round end to end (dry run, news, silence when there is nothing new, the weekly list), message
+round end to end (dry run, news, silence when there is nothing new, the daily report), the tag
+cache, message
 splitting at the instance's limit, and that the SSH client refuses an unknown host key.
 
 CI runs the shared security jobs (Semgrep, gosec, govulncheck, Trivy, gitleaks, hadolint,

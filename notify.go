@@ -17,8 +17,8 @@ var texts = map[string]map[string]string{
 	"en": {
 		"news_one":   "1 new version to update to:",
 		"news_many":  "%d new versions to update to:",
-		"summary":    "Weekly summary: %d images behind.",
-		"summary_ok": "Weekly summary: everything is up to date.",
+		"report":     "Report: %d new since the last one, %d images behind in all.",
+		"report_ok":  "Report: everything is up to date.",
 		"keeps_data": "keeps data",
 		"pin":        "moving tag, pin %s",
 		"unreach":    "Could not check: %s",
@@ -27,8 +27,8 @@ var texts = map[string]map[string]string{
 	"pt": {
 		"news_one":   "1 versão nova para atualizar:",
 		"news_many":  "%d versões novas para atualizar:",
-		"summary":    "Resumo da semana: %d imagens atrás.",
-		"summary_ok": "Resumo da semana: tudo em dia.",
+		"report":     "Relatório: %d novidades desde o último, %d imagens atrás no total.",
+		"report_ok":  "Relatório: tudo em dia.",
 		"keeps_data": "guarda dados",
 		"pin":        "tag móvel, fixar %s",
 		"unreach":    "Não consegui olhar: %s",
@@ -50,7 +50,11 @@ func noMention(s string) string { return strings.ReplaceAll(s, "@", "@\u200b") }
 
 func updateLine(u Update, t map[string]string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "• %s %s → %s", shortImage(u.Image), u.Tag, u.Latest)
+	mark := "•"
+	if u.New {
+		mark = "🆕"
+	}
+	fmt.Fprintf(&b, "%s %s %s → %s", mark, shortImage(u.Image), u.Tag, u.Latest)
 	var tags []string
 	if u.Level != "" && u.Level != "pin" {
 		tags = append(tags, u.Level)

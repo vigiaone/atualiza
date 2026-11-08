@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"text/tabwriter"
@@ -20,16 +21,18 @@ import (
 )
 
 type config struct {
-	sources   map[string]bool
-	infra     bool
-	rulesFile string
-	dataDir   string
-	lang      string
-	loc       *time.Location
-	summary   time.Weekday
-	noSummary bool
-	pushURL   string
-	ghToken   string
+	sources    map[string]bool
+	infra      bool
+	rulesFile  string
+	dataDir    string
+	lang       string
+	loc        *time.Location
+	reportDay  int // -1: every day; 0-6: that weekday
+	reportHour int
+	noReport   bool
+	cacheTTL   time.Duration
+	pushURL    string
+	ghToken    string
 
 	k8sGitLab, k8sProject, k8sRef, k8sPath, k8sToken string
 
@@ -91,24 +94,44 @@ func loadConfig() (*config, error) {
 	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
 		return nil, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
 	}
-	switch d := strings.ToLower(env("ATUALIZA_SUMMARY_DAY", "monday")); d {
-	case "off", "no", "none":
-		c.noSummary = true
-	default:
-		found := false
-		for wd := time.Sunday; wd <= time.Saturday; wd++ {
-			if strings.ToLower(wd.String()) == d {
-				c.summary, found = wd, true
-			}
-		}
-		if !found {
-			return nil, fmt.Errorf("ATUALIZA_SUMMARY_DAY: %q is not a weekday or off", d)
-		}
+	if err := c.parseReport(env("ATUALIZA_REPORT", "daily 9")); err != nil {
+		return nil, err
+	}
+	if c.cacheTTL, err = time.ParseDuration(env("ATUALIZA_UPSTREAM_TTL", "6h")); err != nil || c.cacheTTL < 0 {
+		return nil, fmt.Errorf("ATUALIZA_UPSTREAM_TTL: a duration like 6h (0 = no cache)")
 	}
 	if _, ok := texts[c.lang]; !ok {
 		return nil, fmt.Errorf("ATUALIZA_LANG: %q (en, pt)", c.lang)
 	}
 	return c, nil
+}
+
+// parseReport: "daily 9", "monday 9" or "off".
+func (c *config) parseReport(v string) error {
+	f := strings.Fields(strings.ToLower(v))
+	if len(f) == 1 && (f[0] == "off" || f[0] == "no") {
+		c.noReport = true
+		return nil
+	}
+	bad := fmt.Errorf("ATUALIZA_REPORT: %q (daily HOUR, WEEKDAY HOUR or off)", v)
+	if len(f) != 2 {
+		return bad
+	}
+	h, err := strconv.Atoi(f[1])
+	if err != nil || h < 0 || h > 23 {
+		return bad
+	}
+	c.reportHour, c.reportDay = h, -1
+	if f[0] == "daily" {
+		return nil
+	}
+	for wd := time.Sunday; wd <= time.Saturday; wd++ {
+		if strings.ToLower(wd.String()) == f[0] {
+			c.reportDay = int(wd)
+			return nil
+		}
+	}
+	return bad
 }
 
 // upstreamBases lets tests point the upstream APIs at a fake server.
@@ -124,11 +147,11 @@ type Report struct {
 
 func main() {
 	dry := flag.Bool("dry-run", false, "print the messages instead of sending them; keep the state as it is")
-	forceSummary := flag.Bool("summary", false, "send the full summary now, whatever the day")
+	forceSummary := flag.Bool("report", false, "send the report now, whatever the time")
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-summary] [-table]\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -229,6 +252,11 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	if upstreamBases != nil {
 		upstreamBases(up)
 	}
+	cachePath := filepath.Join(c.dataDir, "upstream.json")
+	if c.cacheTTL > 0 {
+		up.TTL = c.cacheTTL
+		up.Cached = loadCache(cachePath)
+	}
 	verdicts := map[string]Verdict{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -287,7 +315,7 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	t := tr(c.lang)
 	ups := group(items)
 	news := st.news(ups)
-	summary := forceSummary || st.summaryDue(now, c.summary, c.noSummary)
+	summary := forceSummary || st.reportDue(now, c.reportDay, c.reportHour, c.noReport)
 	mentions := mentionsOf(c.notifyTo)
 	var parts []string
 	m := &Mastodon{HTTP: hc, Base: c.mastoURL, Token: c.mastoToken, UA: ua}
@@ -296,15 +324,25 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 		limit = m.Limit(ctx)
 	}
 	if summary {
-		h := fmt.Sprintf(t["summary"], len(ups))
+		// everything behind; the ones announced since the last report (or now) marked new
+		fresh := st.since(st.LastReportAt)
+		for _, u := range news {
+			fresh[u.Image+":"+u.Tag] = true
+		}
+		marked := make([]Update, len(ups))
+		for i, u := range ups {
+			u.New = fresh[u.Image+":"+u.Tag]
+			marked[i] = u
+		}
+		h := fmt.Sprintf(t["report"], len(fresh), len(ups))
 		if len(ups) == 0 {
-			h = t["summary_ok"]
+			h = t["report_ok"]
 		}
 		var footer []string
 		if len(notes) > 0 {
 			footer = append(footer, fmt.Sprintf(t["unreach"], strings.Join(notes, "; ")))
 		}
-		parts = messages(h, ups, footer, mentions, limit, t)
+		parts = messages(h, marked, footer, mentions, limit, t)
 	} else if len(news) > 0 {
 		h := t["news_one"]
 		if len(news) > 1 {
@@ -329,11 +367,22 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 			return err
 		}
 	}
-	// announced (in the news or in the summary): don't repeat until upstream moves again
+	// announced (in the news or in the report): don't repeat until upstream moves again
+	st.log(news, now)
 	st.mark(ups)
-	st.prune(items)
+	st.prune(items, now)
 	if summary {
-		st.LastSummary = now.Format("2006-01-02")
+		st.LastReport, st.LastReportAt = now.Format("2006-01-02"), now
+	}
+	if c.cacheTTL > 0 {
+		for k, v := range up.Cached { // upstreams no image uses any more
+			if now.Sub(v.At) > 7*24*time.Hour {
+				delete(up.Cached, k)
+			}
+		}
+		if err := writeJSON(cachePath, up.Cached); err != nil {
+			log.Print("upstream cache: ", err)
+		}
 	}
 	if err := writeJSON(statePath, st); err != nil {
 		return err

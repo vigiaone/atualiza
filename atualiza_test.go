@@ -145,7 +145,7 @@ func TestStateNewsAndPrune(t *testing.T) {
 	if len(s.news(ups)) != 0 {
 		t.Error("announced updates came back as news")
 	}
-	s.prune(items)
+	s.prune(items, time.Now())
 	if _, ok := s.Notified["gone:1"]; ok {
 		t.Error("prune kept an image that no longer runs")
 	}
@@ -156,15 +156,29 @@ func TestStateNewsAndPrune(t *testing.T) {
 	}
 }
 
-func TestSummaryDue(t *testing.T) {
-	mon := time.Date(2026, 11, 9, 7, 0, 0, 0, time.UTC)
+func TestReportDue(t *testing.T) {
+	mon9 := time.Date(2026, 11, 9, 9, 5, 0, 0, time.UTC)
 	s := &State{}
-	if !s.summaryDue(mon, time.Monday, false) || s.summaryDue(mon, time.Monday, true) || s.summaryDue(mon.AddDate(0, 0, 1), time.Monday, false) {
-		t.Error("summary day")
+	switch {
+	case !s.reportDue(mon9, -1, 9, false):
+		t.Error("daily report at 9:05")
+	case s.reportDue(mon9.Add(-time.Hour), -1, 9, false):
+		t.Error("report before its hour")
+	case s.reportDue(mon9, -1, 9, true):
+		t.Error("report off")
+	case !s.reportDue(mon9, int(time.Monday), 9, false) || s.reportDue(mon9.AddDate(0, 0, 1), int(time.Monday), 9, false):
+		t.Error("weekly report day")
 	}
-	s.LastSummary = "2026-11-09"
-	if s.summaryDue(mon, time.Monday, false) {
-		t.Error("summary sent twice the same day")
+	s.LastReport = "2026-11-09"
+	if s.reportDue(mon9.Add(5*time.Hour), -1, 9, false) {
+		t.Error("report sent twice the same day")
+	}
+	if !s.reportDue(mon9.AddDate(0, 0, 1), -1, 9, false) {
+		t.Error("next day's report")
+	}
+	// the round after the hour still catches up (Mac/host was down at 9:00)
+	if !(&State{}).reportDue(mon9.Add(8*time.Hour), -1, 9, false) {
+		t.Error("late round should send the day's report")
 	}
 }
 
@@ -256,7 +270,7 @@ func TestRunEndToEnd(t *testing.T) {
 	w := newWorld(t)
 	dir := t.TempDir()
 	c := &config{
-		sources: map[string]bool{"k8s": true}, dataDir: dir, lang: "en", loc: time.UTC, noSummary: true,
+		sources: map[string]bool{"k8s": true}, dataDir: dir, lang: "en", loc: time.UTC, noReport: true, cacheTTL: 6 * time.Hour,
 		k8sGitLab: w.srv.URL, k8sProject: "group/k8s-config", k8sRef: "main", k8sPath: "apps",
 		mastoURL: w.srv.URL, mastoToken: "bot-token", notifyTo: "guto",
 	}
@@ -307,24 +321,37 @@ func TestRunEndToEnd(t *testing.T) {
 	if len(w.posts) != 1 {
 		t.Errorf("a round with no news sent %d more posts", len(w.posts)-1)
 	}
-	// forced summary: everything behind, again
+	// forced report: everything behind, the two announced since the last report marked new
 	if err := run(ctx, c, false, true, false); err != nil {
 		t.Fatal(err)
 	}
-	if len(w.posts) != 2 || !strings.Contains(w.posts[1].Get("status"), "Weekly summary: 2 images behind.") {
-		t.Errorf("summary: %v", w.posts[len(w.posts)-1])
+	rep2 := w.posts[len(w.posts)-1].Get("status")
+	if len(w.posts) != 2 || !strings.Contains(rep2, "Report: 2 new since the last one, 2 images behind in all.") || strings.Count(rep2, "🆕") != 2 {
+		t.Errorf("report: %s", rep2)
+	}
+	// next report: nothing announced in between, nothing marked new
+	if err := run(ctx, c, false, true, false); err != nil {
+		t.Fatal(err)
+	}
+	rep3 := w.posts[len(w.posts)-1].Get("status")
+	if !strings.Contains(rep3, "Report: 0 new since the last one, 2 images behind in all.") || strings.Contains(rep3, "🆕") {
+		t.Errorf("second report: %s", rep3)
+	}
+	// the upstream cache kept the tags: a round with the hub gone still works
+	if _, err := os.Stat(filepath.Join(dir, "upstream.json")); err != nil {
+		t.Errorf("upstream cache not written: %v", err)
 	}
 }
 
 func TestLoadConfig(t *testing.T) {
-	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s", "ATUALIZA_K8S_GITLAB": "https://g", "ATUALIZA_K8S_PROJECT": "a/b", "ATUALIZA_SUMMARY_DAY": "friday", "ATUALIZA_LANG": "pt"} {
+	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s", "ATUALIZA_K8S_GITLAB": "https://g", "ATUALIZA_K8S_PROJECT": "a/b", "ATUALIZA_REPORT": "friday 8", "ATUALIZA_LANG": "pt"} {
 		t.Setenv(k, v)
 	}
 	c, err := loadConfig()
-	if err != nil || c.summary != time.Friday || c.lang != "pt" {
+	if err != nil || c.reportDay != int(time.Friday) || c.reportHour != 8 || c.lang != "pt" || c.cacheTTL != 6*time.Hour {
 		t.Fatalf("%v %+v", err, c)
 	}
-	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s nope", "ATUALIZA_SUMMARY_DAY": "someday", "ATUALIZA_LANG": "xx"} {
+	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s nope", "ATUALIZA_REPORT": "someday 9", "ATUALIZA_LANG": "xx", "ATUALIZA_UPSTREAM_TTL": "soon"} {
 		t.Run(k, func(t *testing.T) {
 			t.Setenv(k, v)
 			if _, err := loadConfig(); err == nil {
@@ -376,7 +403,7 @@ func TestWatchAndIgnore(t *testing.T) {
 	rf := filepath.Join(dir, "rules")
 	os.WriteFile(rf, []byte("ghcr.io/acme/* ignore\n"), 0o600)
 	c := &config{
-		sources: map[string]bool{"k8s": true, "watch": true}, dataDir: dir, lang: "en", loc: time.UTC, noSummary: true,
+		sources: map[string]bool{"k8s": true, "watch": true}, dataDir: dir, lang: "en", loc: time.UTC, noReport: true,
 		k8sGitLab: w.srv.URL, k8sProject: "group/k8s-config", k8sRef: "main", k8sPath: "apps", watchFile: wf, rulesFile: rf,
 		mastoURL: w.srv.URL, mastoToken: "bot-token", notifyTo: "guto",
 	}
@@ -444,5 +471,27 @@ func TestNoInjectedMentions(t *testing.T) {
 	parts := messages("h", []Update{u}, []string{"note from @someone"}, "@guto", 500, tr("en"))
 	if strings.Count(parts[0], "@g") != 1 || strings.Contains(parts[0], "@someone") {
 		t.Errorf("only the configured recipients may be mentioned: %q", parts[0])
+	}
+}
+
+func TestUpstreamCache(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		calls++
+		json.NewEncoder(rw).Encode(map[string]any{"results": []map[string]string{{"name": "2.0.0"}}})
+	}))
+	defer srv.Close()
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	mk := func(cached map[string]CachedTags) *Upstream {
+		return &Upstream{HTTP: srv.Client(), Hub: srv.URL, TTL: 6 * time.Hour, Cached: cached, now: func() time.Time { return now }}
+	}
+	fresh := map[string]CachedTags{"hub x/y": {At: now.Add(-time.Hour), Tags: []string{"1.5.0"}}}
+	if tags, _ := mk(fresh).Tags(context.Background(), "hub", "x/y"); calls != 0 || tags[0] != "1.5.0" {
+		t.Errorf("fresh cache not used: calls=%d tags=%v", calls, tags)
+	}
+	stale := map[string]CachedTags{"hub x/y": {At: now.Add(-7 * time.Hour), Tags: []string{"1.5.0"}}}
+	u := mk(stale)
+	if tags, _ := u.Tags(context.Background(), "hub", "x/y"); calls != 1 || tags[0] != "2.0.0" || !u.Cached["hub x/y"].At.Equal(now) {
+		t.Errorf("stale cache not refreshed: calls=%d tags=%v", calls, tags)
 	}
 }

@@ -17,8 +17,35 @@ import (
 type State struct {
 	// Notified: "image:tag" -> the latest upstream already announced for it.
 	Notified map[string]string `json:"notified"`
-	// LastSummary: date (YYYY-MM-DD, local) of the last full summary.
-	LastSummary string `json:"last_summary,omitempty"`
+	// LastReport: date (YYYY-MM-DD, local) of the last report; LastReportAt its time.
+	LastReport   string    `json:"last_report,omitempty"`
+	LastReportAt time.Time `json:"last_report_at,omitempty"`
+	// Log: what was announced when, so the report can say what is new since the last one.
+	Log []Announced `json:"log,omitempty"`
+}
+
+// Announced is one version told in a message.
+type Announced struct {
+	At     time.Time `json:"at"`
+	Key    string    `json:"key"` // image:tag
+	Latest string    `json:"latest"`
+}
+
+func (s *State) log(news []Update, now time.Time) {
+	for _, u := range news {
+		s.Log = append(s.Log, Announced{At: now, Key: u.Image + ":" + u.Tag, Latest: u.Latest})
+	}
+}
+
+// since: keys announced after t.
+func (s *State) since(t time.Time) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range s.Log {
+		if a.At.After(t) {
+			out[a.Key] = true
+		}
+	}
+	return out
 }
 
 func loadState(path string) (*State, error) {
@@ -72,6 +99,7 @@ type Update struct {
 	Level  string
 	Pin    string
 	Data   bool
+	New    bool // in the report: announced since the last one
 	Where  []string
 }
 
@@ -151,8 +179,16 @@ func (s *State) mark(ups []Update) {
 	}
 }
 
-// forget entries for images no longer running, so the file doesn't grow forever.
-func (s *State) prune(items []Item) {
+// forget entries for images no longer running, and log lines older than a
+// week, so the file doesn't grow forever.
+func (s *State) prune(items []Item, now time.Time) {
+	kept := s.Log[:0]
+	for _, a := range s.Log {
+		if now.Sub(a.At) < 7*24*time.Hour {
+			kept = append(kept, a)
+		}
+	}
+	s.Log = kept
 	live := map[string]bool{}
 	for _, it := range items {
 		live[key(it)] = true
@@ -164,9 +200,13 @@ func (s *State) prune(items []Item) {
 	}
 }
 
-// summaryDue: is today the summary weekday, and no summary sent today yet?
-func (s *State) summaryDue(now time.Time, day time.Weekday, off bool) bool {
-	return !off && now.Weekday() == day && s.LastSummary != now.Format("2006-01-02")
+// reportDue: the first round at or after the report hour, on a report day,
+// with no report sent today yet. day -1 = every day.
+func (s *State) reportDue(now time.Time, day, hour int, off bool) bool {
+	if off || (day >= 0 && int(now.Weekday()) != day) || now.Hour() < hour {
+		return false
+	}
+	return s.LastReport != now.Format("2006-01-02")
 }
 
 func shortImage(img string) string {
