@@ -19,7 +19,9 @@ EXEC_TIMEOUT=30
 
 # one probe at a time per host: a pct/qm stuck in D state keeps the lock, so the
 # next runs stop here instead of piling up (see bolha-watch, 2026-10-27)
-exec 9>/run/lock/atualiza-probe.lock
+# The lock is the script file itself, opened read-only: a path in /run/lock (world
+# writable) could be a symlink planted by a local user, and root would truncate its target.
+exec 9<"$0"
 flock -w 20 9 || { echo "##busy: an earlier probe is still running"; exit 0; }
 
 sh -c "$INNER" | sed 's/^/-|/'

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -90,7 +92,7 @@ func loadRules(path string) ([]Rule, error) {
 	if path == "" {
 		return nil, nil
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- path from the operator's configuration
 	if err != nil {
 		return nil, err
 	}
@@ -152,9 +154,30 @@ func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error
 	return t, err
 }
 
-// Tags of a source kind/target, newest first as the upstream lists them.
+// Tags of a source kind/target, newest first as the upstream lists them. Only
+// strings that look like a tag get through: a release name is free text upstream,
+// and it ends up in a direct message (an "@" there would mention someone).
 func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, error) {
 	return u.once(kind+" "+target, func() ([]string, error) {
+		t, err := u.fetchTags(ctx, kind, target)
+		return validTags(t), err
+	})
+}
+
+var tagCharsRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`)
+
+func validTags(in []string) []string {
+	out := in[:0]
+	for _, t := range in {
+		if tagCharsRE.MatchString(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (u *Upstream) fetchTags(ctx context.Context, kind, target string) ([]string, error) {
+	{
 		switch kind {
 		case "hub":
 			return u.hubTags(ctx, target)
@@ -168,7 +191,7 @@ func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, err
 			return u.gitlabTags(ctx, base, repo)
 		}
 		return nil, fmt.Errorf("unknown source %q", kind)
-	})
+	}
 }
 
 func (u *Upstream) getJSON(ctx context.Context, rawURL string, auth string, v any) error {

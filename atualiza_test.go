@@ -430,3 +430,19 @@ func TestExamplesParse(t *testing.T) {
 		f.Close()
 	}
 }
+
+// Text from outside (upstream tags, image names, hosts) must never mention anyone.
+func TestNoInjectedMentions(t *testing.T) {
+	if got := validTags([]string{"v1.2.3", "1.0.0+build.1", "v2 @evil@x.social", "@evil", "", strings.Repeat("9", 200), "ok_1-2"}); strings.Join(got, ",") != "v1.2.3,1.0.0+build.1,ok_1-2" {
+		t.Errorf("validTags: %q", got)
+	}
+	u := Update{Image: "ghcr.io/x/y", Tag: "1", Latest: "2", Where: []string{"host@evil.example/guest"}}
+	line := updateLine(u, tr("en"))
+	if strings.Contains(line, "@evil") || !strings.Contains(line, "@​evil") {
+		t.Errorf("updateLine: %q", line)
+	}
+	parts := messages("h", []Update{u}, []string{"note from @someone"}, "@guto", 500, tr("en"))
+	if strings.Count(parts[0], "@g") != 1 || strings.Contains(parts[0], "@someone") {
+		t.Errorf("only the configured recipients may be mentioned: %q", parts[0])
+	}
+}

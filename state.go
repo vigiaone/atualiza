@@ -23,7 +23,7 @@ type State struct {
 
 func loadState(path string) (*State, error) {
 	s := &State{Notified: map[string]string{}}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- data dir from the operator's configuration
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
 	}

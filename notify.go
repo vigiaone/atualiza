@@ -44,6 +44,10 @@ func tr(lang string) map[string]string {
 }
 
 // line for one update: "• nextcloud 31.0.8 → 32.0.1 (major, keeps data)\n  k8s:nextcloud"
+// noMention: text from outside (image names, tags, hosts) never becomes a
+// mention: a zero-width space after "@" keeps it plain text.
+func noMention(s string) string { return strings.ReplaceAll(s, "@", "@\u200b") }
+
 func updateLine(u Update, t map[string]string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "• %s %s → %s", shortImage(u.Image), u.Tag, u.Latest)
@@ -61,7 +65,7 @@ func updateLine(u Update, t map[string]string) string {
 		b.WriteString(" (" + strings.Join(tags, ", ") + ")")
 	}
 	b.WriteString("\n  " + strings.Join(u.Where, ", "))
-	return b.String()
+	return noMention(b.String())
 }
 
 // messages: header + one block per update, split so each post fits in limit
@@ -71,7 +75,9 @@ func messages(header string, ups []Update, footer []string, mentions string, lim
 	for _, u := range ups {
 		blocks = append(blocks, updateLine(u, t))
 	}
-	blocks = append(blocks, footer...)
+	for _, f := range footer {
+		blocks = append(blocks, noMention(f))
+	}
 	room := limit - utf8.RuneCountInString(mentions) - 12 // mentions + "\n\n" + " (10/10)"
 	var parts []string
 	cur := ""

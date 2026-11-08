@@ -98,7 +98,7 @@ func (w Watch) current(ctx context.Context, hc *http.Client, ua string) (string,
 		v = m[k]
 	}
 	s, ok := v.(string)
-	if !ok || s == "" {
+	if !ok || !tagCharsRE.MatchString(s) {
 		return "", fmt.Errorf("field %q is not a version", field)
 	}
 	return s, nil

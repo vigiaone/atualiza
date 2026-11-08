@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -61,7 +62,7 @@ type SSHProbe struct {
 }
 
 func newSSHConfig(keyFile, knownHostsFile string) (*ssh.ClientConfig, error) {
-	key, err := os.ReadFile(keyFile)
+	key, err := os.ReadFile(filepath.Clean(keyFile)) // #nosec G304 -- key path from the operator's configuration
 	if err != nil {
 		return nil, err
 	}
