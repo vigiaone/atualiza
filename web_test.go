@@ -191,7 +191,7 @@ func TestWebLanguages(t *testing.T) {
 		t.Error("language cookie not kept")
 	}
 	_, body = get(t, c, ts.URL+"/?lang=pt")
-	for _, want := range []string{"O que cada etiqueta quer dizer", "faça backup antes", "<span class=\"pill major\">major</span>", "class=\"on\" aria-current=\"true\">PT"} {
+	for _, want := range []string{"O que cada etiqueta quer dizer", "faça backup antes", "<span class=\"pill danger\">major</span>", "class=\"on\" aria-current=\"true\">PT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pt page lacks %q", want)
 		}
@@ -208,5 +208,32 @@ func TestWebLanguages(t *testing.T) {
 	resp.Body.Close()
 	if !strings.Contains(string(b), "Sign in with the instance") {
 		t.Errorf("Accept-Language ignored: %s", b)
+	}
+}
+
+// The look (VISUAL.md): the synced stylesheet and atualiza's own are served, cached, and the
+// page links both.
+func TestWebAssets(t *testing.T) {
+	ts, _, _ := webServer(t, "Sábios")
+	c := client(ts)
+	for _, p := range []string{"/assets/style.css", "/assets/atualiza.css"} {
+		resp, err := c.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/css") || resp.Header.Get("Cache-Control") != "public, max-age=3600" || len(b) < 100 {
+			t.Errorf("%s: %d %q %q", p, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Cache-Control"))
+		}
+		if p == "/assets/style.css" && !strings.HasPrefix(string(b), "/* open/gcn/ui ") {
+			t.Error("style.css is not the open/gcn/ui copy")
+		}
+	}
+	_, body := get(t, c, ts.URL+"/")
+	for _, want := range []string{`data-family="bolha"`, `/assets/style.css?v=`, `/assets/atualiza.css?v=`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
 	}
 }

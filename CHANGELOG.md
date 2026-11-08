@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.5 — 2026-11-08
+
+- The look now comes from `open/gcn/ui` (`assets/style.css`, a synced copy, and `VISUAL.md`); what is atualiza's own is in `assets/atualiza.css`. Labels use the shared pills by meaning (major danger, minor warn, patch ok, stateful info, new accent). Same page, one source for every app.
+
 ## 0.2.4 — 2026-11-08
 
 - The page in Portuguese and English: PT · EN at the top; the choice is kept in a cookie, otherwise the browser's language, otherwise `ATUALIZA_LANG`.

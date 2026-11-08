@@ -22,6 +22,12 @@ import (
 //go:embed templates
 var templatesFS embed.FS
 
+// assets: style.css is the look (a copy from open/gcn/ui, never edited here), atualiza.css
+// what is atualiza's own.
+//
+//go:embed assets
+var assetsFS embed.FS
+
 // webConfig: `atualiza serve`, the page with the last round's table, behind a
 // sign-in on the instance limited to some roles.
 type webConfig struct {
@@ -94,7 +100,11 @@ func newServer(cfg webConfig) (*server, error) {
 	t, err := template.New("").Funcs(template.FuncMap{
 		"short": shortImage,
 		"gname": groupName,
-		"join":  strings.Join,
+		// the jump as a pill by meaning (VISUAL.md): major danger, minor warn, patch ok
+		"lvclass": func(level string) string {
+			return map[string]string{"major": "danger", "minor": "warn", "patch": "ok", "pin": "ok"}[level]
+		},
+		"join": strings.Join,
 	}).ParseFS(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -109,10 +119,7 @@ func (s *server) routes() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("User-agent: *\nDisallow: /\n"))
 	})
-	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		http.ServeFileFS(w, r, templatesFS, "templates/style.css")
-	})
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", publicAssets(http.FileServerFS(must(fs.Sub(assetsFS, "assets"))))))
 	mux.HandleFunc("GET /login", s.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.handleCallback)
 	mux.HandleFunc("POST /logout", s.handleLogout)
@@ -343,4 +350,17 @@ func serve() error {
 	return srv.ListenAndServe()
 }
 
-var _ fs.FS = templatesFS
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// publicAssets: the stylesheets hold nothing private; cache them (the URL carries the version).
+func publicAssets(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		next.ServeHTTP(w, r)
+	})
+}
