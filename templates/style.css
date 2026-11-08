@@ -66,3 +66,10 @@ tr:last-child td{border-bottom:0}
 footer{color:var(--text-faint);font-size:.82rem;padding:40px 0 30px;font-family:var(--mono)}
 footer a{color:var(--text-dim)}
 @media (max-width:700px){th:nth-child(5),td:nth-child(5){display:none}}
+.langsel{display:flex;gap:6px;font-family:var(--mono);font-size:.74rem}
+.langsel a{color:var(--text-dim);text-decoration:none}
+.langsel a.on{color:var(--text);font-weight:700}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:0}
+.legend>div{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+.legend dt{margin:0 0 6px}
+.legend dd{margin:0;color:var(--text-dim);font-size:.9rem}

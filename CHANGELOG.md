@@ -3,6 +3,11 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.4 — 2026-11-08
+
+- The page in Portuguese and English: PT · EN at the top; the choice is kept in a cookie, otherwise the browser's language, otherwise `ATUALIZA_LANG`.
+- Under the table, what each label means: major, minor, patch, stateful, new and pin.
+
 ## 0.2.3 — 2026-11-08
 
 - Apps with a database or a persistent volume are marked "stateful" (was "keeps data" / "guarda dados").

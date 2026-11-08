@@ -167,3 +167,46 @@ func TestShortWithLink(t *testing.T) {
 		t.Error("no link when everything fits")
 	}
 }
+
+func TestWebLanguages(t *testing.T) {
+	for k := range webText["en"] {
+		if _, ok := webText["pt"][k]; !ok {
+			t.Errorf("pt lacks %q", k)
+		}
+	}
+	for k := range webText["pt"] {
+		if _, ok := webText["en"][k]; !ok {
+			t.Errorf("en lacks %q", k)
+		}
+	}
+	ts, _, _ := webServer(t, "Sábios")
+	c := client(ts)
+	get(t, c, ts.URL+"/login")
+	_, body := get(t, c, ts.URL+"/?lang=en")
+	if !strings.Contains(body, "What can be <em>updated</em>") || !strings.Contains(body, "What the labels mean") || !strings.Contains(body, "take a backup first") {
+		t.Errorf("english page: %s", body)
+	}
+	// the choice sticks (cookie)
+	if _, body := get(t, c, ts.URL+"/"); !strings.Contains(body, "What can be") {
+		t.Error("language cookie not kept")
+	}
+	_, body = get(t, c, ts.URL+"/?lang=pt")
+	for _, want := range []string{"O que cada etiqueta quer dizer", "faça backup antes", "<span class=\"pill major\">major</span>", "class=\"on\" aria-current=\"true\">PT"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("pt page lacks %q", want)
+		}
+	}
+	// a fresh browser asking for English gets English
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/", nil)
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	fresh := &http.Client{Transport: ts.Client().Transport} // no cookie jar: a first visit
+	resp, err := fresh.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), "Sign in with the instance") {
+		t.Errorf("Accept-Language ignored: %s", b)
+	}
+}

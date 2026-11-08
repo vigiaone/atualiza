@@ -160,13 +160,45 @@ type pageView struct {
 	NMajor   int
 }
 
-func (s *server) view() pageView {
-	return pageView{T: webTexts(s.cfg.lang), Lang: s.cfg.lang, Version: version}
+const langCookie = "__Host-atualiza-lang"
+
+// language: ?lang=, then the cookie, then the browser's languages, then ATUALIZA_LANG.
+func (s *server) language(w http.ResponseWriter, r *http.Request) string {
+	norm := func(v string) string {
+		v = strings.ToLower(strings.TrimSpace(v))
+		switch {
+		case strings.HasPrefix(v, "pt"):
+			return "pt"
+		case strings.HasPrefix(v, "en"):
+			return "en"
+		}
+		return ""
+	}
+	if l := norm(r.URL.Query().Get("lang")); l != "" {
+		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: l, Path: "/", MaxAge: 31536000, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+		return l
+	}
+	if c, err := r.Cookie(langCookie); err == nil {
+		if l := norm(c.Value); l != "" {
+			return l
+		}
+	}
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Language"), ",") {
+		if l := norm(strings.SplitN(part, ";", 2)[0]); l != "" {
+			return l
+		}
+	}
+	return s.cfg.lang
+}
+
+func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
+	lang := s.language(w, r)
+	return pageView{T: webTexts(lang), Lang: lang, Version: version}
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.currentSession(r)
-	v := s.view()
+	v := s.view(w, r)
 	if !ok {
 		v.Login = true
 		s.render(w, http.StatusOK, v)
@@ -244,8 +276,8 @@ func (s *server) render(w http.ResponseWriter, status int, v pageView) {
 	}
 }
 
-func (s *server) renderError(w http.ResponseWriter, status int, key string) {
-	v := s.view()
+func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int, key string) {
+	v := s.view(w, r)
 	v.Error = key
 	s.render(w, status, v)
 }
