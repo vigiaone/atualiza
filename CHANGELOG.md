@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.1 — 2026-11-08
+
+- The page writes its access log to `ATUALIZA_AUDIT_DIR`, so the rounds' data can be mounted read-only in the web container.
+
 ## 0.2.0 — 2026-11-08
 
 - **The page**: `atualiza serve` shows the last round's table, behind a sign-in on the Mastodon instance that only lets in the roles in `ATUALIZA_ROLES`. Only the username and role are read; the token is revoked right after; sessions are a signed cookie; sign-ins and refusals go to `access.jsonl`. What is behind comes first, new since the last report marked; `?all=1` lists every image.

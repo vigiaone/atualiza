@@ -100,13 +100,16 @@ An application on the instance (Preferences → Development, scope `profile` onl
 
 ```sh
 docker run -d --restart unless-stopped --name atualiza-web -p 127.0.0.1:8096:8080 \
-  -v atualiza-data:/data --env-file /etc/atualiza/web.env \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v atualiza-data:/data:ro -v atualiza-web:/audit -e ATUALIZA_AUDIT_DIR=/audit \
+  --env-file /etc/atualiza/web.env \
   --health-cmd "/atualiza serve -healthcheck" \
   registry.gutocarvalho.net/images/atualiza:0.2.0-BUILD serve
 ```
 
-behind your TLS proxy. It reads the same data volume as the rounds and writes only `access.jsonl`
-(who signed in, who was refused). Only the username and role are read from the instance, and the
+behind your TLS proxy. It reads the rounds' data volume read-only and writes only `access.jsonl`
+(who signed in, who was refused) in its own directory: a page exposed to the internet can't touch
+what the rounds announce. Only the username and role are read from the instance, and the
 token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to it.
 
 | Variable (serve) | Default | |
@@ -118,6 +121,7 @@ token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to
 | `ATUALIZA_ROLES` | | roles let in, `Admin, Engineers` (case does not matter) |
 | `ATUALIZA_SESSION_TTL` | `4h` | |
 | `ATUALIZA_LISTEN` | `:8080` | |
+| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` goes; keep the data read-only |
 
 ### All variables
 

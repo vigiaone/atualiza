@@ -57,7 +57,7 @@ func webServer(t *testing.T, role string) (*httptest.Server, *int, string) {
 	}})
 	writeJSON(filepath.Join(dir, "state.json"), State{LastReportAt: now.Add(-time.Hour), Log: []Announced{{At: now.Add(-time.Minute), Key: "n8nio/n8n:2.45.7"}}})
 	cfg := webConfig{baseURL: "", instance: inst.URL, clientID: "id", clientSecret: "sec", secret: []byte(strings.Repeat("s", 32)),
-		roles: []string{"Engenheiros", "Sábios"}, sessionTTL: time.Hour, dataDir: dir, lang: "pt", loc: time.UTC}
+		roles: []string{"Engenheiros", "Sábios"}, sessionTTL: time.Hour, dataDir: dir, auditDir: dir, lang: "pt", loc: time.UTC}
 	s, err := newServer(cfg)
 	if err != nil {
 		t.Fatal(err)

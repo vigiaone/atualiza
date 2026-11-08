@@ -30,7 +30,7 @@ type webConfig struct {
 	secret                    []byte
 	roles                     []string
 	sessionTTL                time.Duration
-	dataDir, lang             string
+	dataDir, auditDir, lang   string
 	loc                       *time.Location
 }
 
@@ -43,8 +43,11 @@ func loadWebConfig() (webConfig, error) {
 		clientSecret: env("ATUALIZA_CLIENT_SECRET", ""),
 		secret:       []byte(env("ATUALIZA_SECRET", "")),
 		dataDir:      env("ATUALIZA_DATA", "/data"),
-		lang:         env("ATUALIZA_LANG", "en"),
-		sessionTTL:   4 * time.Hour,
+		// the page only reads the rounds' data (mount it read-only); the access log
+		// is the one thing it writes, in a directory of its own
+		auditDir:   env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
+		lang:       env("ATUALIZA_LANG", "en"),
+		sessionTTL: 4 * time.Hour,
 	}
 	for _, r := range strings.Split(env("ATUALIZA_ROLES", ""), ",") {
 		if r = strings.TrimSpace(r); r != "" {
@@ -84,7 +87,7 @@ type server struct {
 }
 
 func newServer(cfg webConfig) (*server, error) {
-	a, err := openAudit(cfg.dataDir)
+	a, err := openAudit(cfg.auditDir)
 	if err != nil {
 		return nil, err
 	}
