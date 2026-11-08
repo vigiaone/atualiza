@@ -195,6 +195,11 @@ func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, err
 		}
 		t, err := u.fetchTags(ctx, kind, target)
 		t = validTags(t)
+		if err != nil && ok {
+			// upstream down or rate limited (GitHub: 60/hour without a token): old
+			// tags are better than losing the image from the round
+			return c.Tags, nil
+		}
 		if err == nil && u.TTL > 0 {
 			u.mu.Lock()
 			if u.Cached == nil {

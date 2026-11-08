@@ -494,6 +494,12 @@ func TestUpstreamCache(t *testing.T) {
 	if tags, _ := u.Tags(context.Background(), "hub", "x/y"); calls != 1 || tags[0] != "2.0.0" || !u.Cached["hub x/y"].At.Equal(now) {
 		t.Errorf("stale cache not refreshed: calls=%d tags=%v", calls, tags)
 	}
+	// upstream failing: stale tags still answer
+	down := &Upstream{HTTP: srv.Client(), Hub: "http://127.0.0.1:1", TTL: 6 * time.Hour, now: func() time.Time { return now },
+		Cached: map[string]CachedTags{"hub x/y": {At: now.Add(-30 * time.Hour), Tags: []string{"1.4.0"}}}}
+	if tags, err := down.Tags(context.Background(), "hub", "x/y"); err != nil || tags[0] != "1.4.0" {
+		t.Errorf("stale fallback: %v %v", tags, err)
+	}
 }
 
 func TestCollapse(t *testing.T) {

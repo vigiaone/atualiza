@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.1.3 — 2026-11-08
+
+- When an upstream fails (down, or GitHub's 60 requests an hour without a token), the tags from the cache answer even if they are old, instead of the image dropping out of the round.
+
 ## 0.1.2 — 2026-11-08
 
 - Images of one project that run the same version in the same places and move the same way (Jitsi's web, jvb, prosody...) are one line in the message.
