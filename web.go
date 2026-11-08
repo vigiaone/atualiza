@@ -154,6 +154,10 @@ type pageView struct {
 	Notes    []string
 	NoReport bool
 	Counts   map[string]int
+	Total    int
+	NBehind  int
+	NNew     int
+	NMajor   int
 }
 
 func (s *server) view() pageView {
@@ -183,6 +187,16 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, u := range group(rep.Items) {
 		u.New = fresh[u.Image+":"+u.Tag]
 		v.Behind = append(v.Behind, u)
+	}
+	v.Total = len(rep.Items)
+	v.NBehind = len(v.Behind)
+	for _, u := range v.Behind {
+		if u.New {
+			v.NNew++
+		}
+		if u.Level == "major" {
+			v.NMajor++
+		}
 	}
 	v.Behind = collapse(v.Behind)
 	v.Counts = map[string]int{}

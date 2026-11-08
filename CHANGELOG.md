@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.2 — 2026-11-08
+
+- The page follows the bolha.io look (the same tokens as numeros): yellow accent, light and dark, a heading, four counters (images seen, behind, new since the report, major jumps) and the table in a card with the jumps as pills.
+
 ## 0.2.1 — 2026-11-08
 
 - The page writes its access log to `ATUALIZA_AUDIT_DIR`, so the rounds' data can be mounted read-only in the web container.
