@@ -237,3 +237,15 @@ func TestWebAssets(t *testing.T) {
 		}
 	}
 }
+
+// The CSP allows script and fetch only from 'self', for the bolha-bar the edge injects
+// (/__bolha/bar.js and its services.json); never inline, never another origin.
+func TestCSPAllowsOnlyTheBar(t *testing.T) {
+	rec := httptest.NewRecorder()
+	securityHeaders(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src 'self'; connect-src 'self';") ||
+		strings.Count(csp, "script-src") != 1 || strings.Contains(csp, "unsafe-") {
+		t.Fatalf("CSP %q", csp)
+	}
+}
