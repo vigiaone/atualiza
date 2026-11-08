@@ -12,7 +12,7 @@ Every hour, one round:
    are skipped; a tag is only compared with tags of the same shape (`34-apache` with
    `34.0.2-apache`, never with `34.0.2`).
 3. **Says what is new.** One direct message (a thread when it is long) with the versions that
-   appeared since the last message: jump size (major, minor, patch), whether the app stateful,
+   appeared since the last message: jump size (major, minor, patch), whether the app is stateful (database or persistent volume),
    and every place the image runs. Nothing new, no message.
 4. **Once a day, a report**: everything still behind, with the versions announced since the
    previous report marked 🆕.
