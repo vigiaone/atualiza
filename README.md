@@ -124,6 +124,7 @@ token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to
 | `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` (and `users.json`, for local accounts) goes; keep the data read-only |
 | `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` (any OpenID Connect provider) or `local` (accounts kept here) |
 | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
+| `ATUALIZA_SITE`, `ATUALIZA_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
 
 Sign-in comes from [open/gcn/goweb](https://gitlab.gutocarvalho.net/open/gcn/goweb) (`auth`),
 which documents every `ATUALIZA_*` sign-in variable (OIDC issuer, `ATUALIZA_AUTH_KEY` and

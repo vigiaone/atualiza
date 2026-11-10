@@ -266,6 +266,7 @@ func TestWebLocalAccounts(t *testing.T) {
 	envs := map[string]string{
 		"ATUALIZA_AUTH": "local", "ATUALIZA_BASE_URL": "https://x.example", "ATUALIZA_SECRET": strings.Repeat("s", 32),
 		"ATUALIZA_AUTH_KEY": strings.Repeat("k", 32), "ATUALIZA_DATA": dir, "ATUALIZA_FAMILY": "gcn", "ATUALIZA_LANG": "pt",
+		"ATUALIZA_SITE": "gcn", "ATUALIZA_SITE_URL": "https://gutocarvalho.net",
 	}
 	for k, v := range envs {
 		t.Setenv(k, v)
@@ -291,6 +292,10 @@ func TestWebLocalAccounts(t *testing.T) {
 	}
 	ts.Config.Handler = s.routes()
 	c := client(ts)
+	if _, body := get(t, c, ts.URL+"/"); !strings.Contains(body, ">Entrar</a>") || strings.Contains(body, "instância") ||
+		!strings.Contains(body, "gcn · versões") || !strings.Contains(body, `href="https://gutocarvalho.net">gcn`) {
+		t.Fatalf("signed-out page for local accounts: %s", body)
+	}
 	if code, body := get(t, c, ts.URL+"/login"); code != 200 || !strings.Contains(body, `data-family="gcn"`) || !strings.Contains(body, `name="password"`) {
 		t.Fatalf("login form: %d %s", code, body)
 	}

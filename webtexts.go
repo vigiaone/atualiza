@@ -2,7 +2,7 @@ package main
 
 var webText = map[string]map[string]string{
 	"en": {
-		"lede":         "What runs on our servers and has a newer stable release upstream. Only for people with a team role.",
+		"lede":         "What runs on our servers and has a newer stable release upstream. Only for the team.",
 		"login":        "Sign in with the instance",
 		"login_note":   "Only your username and role are read. The access token is revoked right after.",
 		"logout":       "Sign out",
@@ -30,7 +30,10 @@ var webText = map[string]map[string]string{
 		"show_behind":  "Only what is behind",
 		"notes":        "Could not check",
 		"code":         "source code",
-		"kicker":       "bolha.io · versions",
+		"kicker":       "versions",
+		"login_plain":  "Sign in",
+		"note_local":   "Accounts are created by the administrators. Administrators also confirm with a code from an authenticator app.",
+		"note_oidc":    "You sign in with your organisation's account. Only your name and groups are read.",
 		"title_a":      "What can be",
 		"title_b":      "updated",
 		"t_seen":       "images seen",
@@ -50,7 +53,7 @@ var webText = map[string]map[string]string{
 		"language":     "Language",
 	},
 	"pt": {
-		"lede":         "O que roda nos nossos servidores e já tem versão estável mais nova. Só para quem tem cargo na equipe.",
+		"lede":         "O que roda nos nossos servidores e já tem versão estável mais nova. Só para a equipe.",
 		"login":        "Entrar com a instância",
 		"login_note":   "Só lemos o seu nome de usuário e o seu cargo. O token de acesso é revogado logo em seguida.",
 		"logout":       "Sair",
@@ -78,7 +81,10 @@ var webText = map[string]map[string]string{
 		"show_behind":  "Só o que está atrás",
 		"notes":        "Não consegui olhar",
 		"code":         "código",
-		"kicker":       "bolha.io · versões",
+		"kicker":       "versões",
+		"login_plain":  "Entrar",
+		"note_local":   "As contas são criadas pelos administradores. Quem administra também confirma com um código de aplicativo autenticador.",
+		"note_oidc":    "Você entra com a conta da sua organização. Só lemos o seu nome e os seus grupos.",
 		"title_a":      "O que dá para",
 		"title_b":      "atualizar",
 		"t_seen":       "imagens vistas",

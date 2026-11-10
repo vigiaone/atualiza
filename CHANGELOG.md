@@ -3,13 +3,16 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
-## Unreleased
+## 0.3.0 — 2026-11-10
 
-- Sign-in now comes from the shared module open/gcn/goweb. Nothing changes for whoever signs in
-  with the instance today (sessions stay valid). New: sign in with any OpenID Connect provider
-  (`ATUALIZA_AUTH=oidc`) or with accounts kept by atualiza itself (`ATUALIZA_AUTH=local`,
-  password + authenticator code for admins, managed with `atualiza user ...`), and the red gcn
-  colours (`ATUALIZA_FAMILY=gcn`).
+- Sign-in now comes from the shared module open/gcn/goweb 0.1.0. Nothing changes for whoever
+  signs in with the instance today (sessions stay valid).
+- New ways to sign in: any OpenID Connect provider (`ATUALIZA_AUTH=oidc`), or accounts kept by
+  atualiza itself (`ATUALIZA_AUTH=local`): password, an authenticator app code for
+  administrators, a page to change your password, accounts managed with `atualiza user ...`.
+  The sign-in pages are in Portuguese and English.
+- Who runs the page is now configuration (`ATUALIZA_SITE`, `ATUALIZA_SITE_URL`), and so are the
+  colours (`ATUALIZA_FAMILY=gcn` for the red ones).
 
 ## 0.2.7 — 2026-11-10
 

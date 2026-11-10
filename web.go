@@ -38,6 +38,7 @@ type webConfig struct {
 	sessionTTL                time.Duration
 	dataDir, auditDir, lang   string
 	family                    string
+	site, siteURL             string // who runs it, in the kicker and footer (ATUALIZA_SITE, _SITE_URL)
 	loc                       *time.Location
 	auth                      auth.Config // from ATUALIZA_AUTH and friends (open/gcn/goweb)
 }
@@ -51,6 +52,8 @@ func loadWebConfig() (webConfig, error) {
 		auditDir: env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
 		lang:     env("ATUALIZA_LANG", "en"),
 		family:   env("ATUALIZA_FAMILY", "bolha"),
+		site:     env("ATUALIZA_SITE", "bolha.io"),
+		siteURL:  env("ATUALIZA_SITE_URL", "https://bolha.io"),
 	}
 	// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance)
 	getenv := func(k string) string {
@@ -76,11 +79,12 @@ func loadWebConfig() (webConfig, error) {
 }
 
 type server struct {
-	cfg    webConfig
-	client *http.Client
-	audit  *auditLog
-	tmpl   *template.Template
-	auth   *auth.Auth
+	cfg      webConfig
+	client   *http.Client
+	audit    *auditLog
+	tmpl     *template.Template
+	auth     *auth.Auth
+	authKind string
 }
 
 func newServer(cfg webConfig) (*server, error) {
@@ -103,6 +107,17 @@ func newServer(cfg webConfig) (*server, error) {
 	s := &server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
 	if s.cfg.family == "" {
 		s.cfg.family = "bolha"
+	}
+	if s.cfg.site == "" {
+		s.cfg.site, s.cfg.siteURL = "bolha.io", "https://bolha.io"
+	}
+	switch s.cfg.auth.Provider.(type) {
+	case *auth.Local:
+		s.authKind = "local"
+	case *auth.OIDC:
+		s.authKind = "oidc"
+	default:
+		s.authKind = "mastodon"
 	}
 	if s.auth, err = s.newAuth(); err != nil {
 		return nil, err
@@ -151,6 +166,9 @@ type pageView struct {
 	Version  string
 	Account  string
 	Family   string
+	Site     string
+	SiteURL  string
+	AuthKind string        // mastodon, oidc, local: the sign-in page's button and note
 	At       bool          // the account is a fediverse handle (shown as @name)
 	Local    bool          // local account: link to /account
 	CSRF     template.HTML // for the sign-out form
@@ -202,7 +220,8 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 
 func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
 	lang := s.language(w, r)
-	return pageView{T: webTexts(lang), Lang: lang, Version: version, Family: s.cfg.family}
+	return pageView{T: webTexts(lang), Lang: lang, Version: version, Family: s.cfg.family,
+		Site: s.cfg.site, SiteURL: s.cfg.siteURL, AuthKind: s.authKind}
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {

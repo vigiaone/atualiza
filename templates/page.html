@@ -20,23 +20,25 @@
 
 {{if .Error}}
   <section class="hero">
-    <p class="kicker">{{.T.kicker}}</p>
+    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
     <h1>{{index .T (printf "err_%s" .Error)}}</h1>
     <a class="btn" href="/">{{.T.back}}</a>
   </section>
 {{else if .Login}}
   <section class="hero">
-    <p class="kicker">{{.T.kicker}}</p>
+    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
     <h1>{{.T.title_a}} <em>{{.T.title_b}}</em></h1>
     <p class="lede">{{.T.lede}}</p>
-    <a class="btn" href="/login">{{.T.login}}</a>
+    {{if eq .AuthKind "mastodon"}}<a class="btn" href="/login">{{.T.login}}</a>
     <p class="small">{{.T.login_note}}</p>
+    {{else}}<a class="btn" href="/login">{{.T.login_plain}}</a>
+    <p class="small">{{if eq .AuthKind "local"}}{{.T.note_local}}{{else}}{{.T.note_oidc}}{{end}}</p>{{end}}
   </section>
 {{else if .NoReport}}
-  <section class="hero"><p class="kicker">{{.T.kicker}}</p><h1>{{.T.no_report}}</h1></section>
+  <section class="hero"><p class="kicker">{{.Site}} · {{.T.kicker}}</p><h1>{{.T.no_report}}</h1></section>
 {{else}}
   <section class="hero">
-    <p class="kicker">{{.T.kicker}}</p>
+    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
     <h1>{{.T.title_a}} <em>{{.T.title_b}}</em></h1>
     <span class="stamp"><i></i>{{printf .T.updated .Updated}}</span>
   </section>
@@ -97,7 +99,7 @@
   {{if .Notes}}<div class="cat"><h2>{{.T.notes}}</h2><div class="rule"></div></div><ul class="notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{end}}
 
-<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{.T.part_of}} <a href="https://bolha.io">bolha.io</a></footer>
+<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{.T.part_of}} <a href="{{.SiteURL}}">{{.Site}}</a></footer>
 </div>
 </body>
 </html>
