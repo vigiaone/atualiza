@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.2.7 — 2026-11-10
+
+- The numbers in the four tiles at the top line up again: when a label took two lines ("Novas desde o relatório"), its number sat lower than the others. Comes from `open/gcn/ui` 0.1.6.
+
 ## 0.2.6 — 2026-11-08
 
 - The bolha menu (the floating “● bolha” button with the other services) now works on these pages: the security policy allows the menu's script, served from this same site, and nothing else.
