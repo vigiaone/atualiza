@@ -3,6 +3,12 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.3.1 — 2026-11-10
+
+- Sign-in from open/gcn/goweb 0.2.0, after a security review: stricter limits on wrong
+  passwords and authenticator codes, "Sign out everywhere" on the account page, turning
+  two-step sign-in on ends your other sessions.
+
 ## 0.3.0 — 2026-11-10
 
 - Sign-in now comes from the shared module open/gcn/goweb 0.1.0. Nothing changes for whoever
