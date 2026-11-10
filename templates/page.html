@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{.Lang}}" data-family="bolha">
+<html lang="{{.Lang}}" data-family="{{.Family}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
   <a class="brand" href="/"><span class="bubble"></span>atualiza</a>
   <div class="who">
     <span class="langsel" role="group" aria-label="{{.T.language}}"><a href="?lang=pt"{{if eq .Lang "pt"}} class="on" aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} class="on" aria-current="true"{{end}}>EN</a></span>
-    {{if .Account}}<form method="post" action="/logout" class="who"><span>@{{.Account}}</span><button>{{.T.logout}}</button></form>{{end}}
+    {{if .Account}}<form method="post" action="/logout" class="who">{{.CSRF}}{{if .Local}}<a href="/account">{{.Account}}</a>{{else}}<span>{{if .At}}@{{end}}{{.Account}}</span>{{end}}<button>{{.T.logout}}</button></form>{{end}}
   </div>
 </header>
 

@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## Unreleased
+
+- Sign-in now comes from the shared module open/gcn/goweb. Nothing changes for whoever signs in
+  with the instance today (sessions stay valid). New: sign in with any OpenID Connect provider
+  (`ATUALIZA_AUTH=oidc`) or with accounts kept by atualiza itself (`ATUALIZA_AUTH=local`,
+  password + authenticator code for admins, managed with `atualiza user ...`), and the red gcn
+  colours (`ATUALIZA_FAMILY=gcn`).
+
 ## 0.2.7 — 2026-11-10
 
 - The numbers in the four tiles at the top line up again: when a label took two lines ("Novas desde o relatório"), its number sat lower than the others. Comes from `open/gcn/ui` 0.1.6.

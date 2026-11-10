@@ -17,6 +17,8 @@ import (
 	"sync"
 	"text/tabwriter"
 	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	_ "time/tzdata" // the image has no zone files
 )
 
@@ -159,10 +161,22 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
+	if len(os.Args) > 1 && os.Args[1] == "user" {
+		// local accounts of the page (ATUALIZA_AUTH=local): atualiza user add ana editor
+		l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")))
+		if err == nil {
+			err = auth.RunCLI(l.Store, os.Args[2:], os.Stdin, os.Stdout)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
 		flag.Parse()

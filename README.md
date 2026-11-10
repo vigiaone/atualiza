@@ -121,7 +121,16 @@ token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to
 | `ATUALIZA_ROLES` | | roles let in, `Admin, Engineers` (case does not matter) |
 | `ATUALIZA_SESSION_TTL` | `4h` | |
 | `ATUALIZA_LISTEN` | `:8080` | |
-| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` goes; keep the data read-only |
+| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` (and `users.json`, for local accounts) goes; keep the data read-only |
+| `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` (any OpenID Connect provider) or `local` (accounts kept here) |
+| `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
+
+Sign-in comes from [open/gcn/goweb](https://gitlab.gutocarvalho.net/open/gcn/goweb) (`auth`),
+which documents every `ATUALIZA_*` sign-in variable (OIDC issuer, `ATUALIZA_AUTH_KEY` and
+`ATUALIZA_TRUSTED_PROXIES` for local accounts, `ATUALIZA_ROLES` with levels). Everyone it
+lets in sees the page. With `ATUALIZA_AUTH=local`, accounts are managed in the container:
+`atualiza user add ana viewer`, `atualiza user list`, `atualiza user disable ana`...; admins
+set up TOTP at the first sign-in.
 
 ### All variables
 

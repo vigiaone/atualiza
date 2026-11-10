@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
 // fakeInstance: OAuth authorize/token/revoke + verify_credentials with a role.
@@ -58,14 +60,17 @@ func webServer(t *testing.T, role string) (*httptest.Server, *int, string) {
 	writeJSON(filepath.Join(dir, "state.json"), State{LastReportAt: now.Add(-time.Hour), Log: []Announced{{At: now.Add(-time.Minute), Key: "n8nio/n8n:2.45.7"}}})
 	cfg := webConfig{baseURL: "", instance: inst.URL, clientID: "id", clientSecret: "sec", secret: []byte(strings.Repeat("s", 32)),
 		roles: []string{"Engenheiros", "Sábios"}, sessionTTL: time.Hour, dataDir: dir, auditDir: dir, lang: "pt", loc: time.UTC}
+	// cookies are __Host- and Secure: the test server must be TLS. It starts before the
+	// app so the sign-in knows its own URL (the OAuth callback).
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	cfg.baseURL = ts.URL
 	s, err := newServer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// cookies are __Host- and Secure: the test server must be TLS
-	ts := httptest.NewTLSServer(s.routes())
-	t.Cleanup(ts.Close)
-	s.cfg.baseURL = ts.URL
+	ts.Config.Handler = s.routes()
 	return ts, &revoked, dir
 }
 
@@ -247,5 +252,66 @@ func TestCSPAllowsOnlyTheBar(t *testing.T) {
 	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src 'self'; connect-src 'self';") ||
 		strings.Count(csp, "script-src") != 1 || strings.Contains(csp, "unsafe-") {
 		t.Fatalf("CSP %q", csp)
+	}
+}
+
+// ATUALIZA_AUTH=local (the page at atualiza.gutocarvalho.net): accounts made by
+// "atualiza user", sign-in by the module's form, the gcn colours.
+func TestWebLocalAccounts(t *testing.T) {
+	dir := t.TempDir()
+	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now(), Items: []Item{
+		{Source: "k8s", Where: "n8n", Image: "n8nio/n8n", Tag: "2.45.7", Verdict: Verdict{Status: StBehind, Latest: "3.1.0", Level: "major"}},
+	}})
+	writeJSON(filepath.Join(dir, "state.json"), State{})
+	envs := map[string]string{
+		"ATUALIZA_AUTH": "local", "ATUALIZA_BASE_URL": "https://x.example", "ATUALIZA_SECRET": strings.Repeat("s", 32),
+		"ATUALIZA_AUTH_KEY": strings.Repeat("k", 32), "ATUALIZA_DATA": dir, "ATUALIZA_FAMILY": "gcn", "ATUALIZA_LANG": "pt",
+	}
+	for k, v := range envs {
+		t.Setenv(k, v)
+	}
+	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.RunCLI(l.Store, []string{"add", "ana", "viewer", "--password-stdin"}, strings.NewReader("a good long password\n"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadWebConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	cfg.auth.BaseURL = ts.URL
+	s, err := newServer(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = s.routes()
+	c := client(ts)
+	if code, body := get(t, c, ts.URL+"/login"); code != 200 || !strings.Contains(body, `data-family="gcn"`) || !strings.Contains(body, `name="password"`) {
+		t.Fatalf("login form: %d %s", code, body)
+	}
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/login", strings.NewReader(url.Values{"name": {"ana"}, "password": {"a good long password"}, "next": {"/"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	body := string(b)
+	if !strings.Contains(body, "n8nio/n8n") || !strings.Contains(body, `href="/account">ana`) || strings.Contains(body, "@ana") {
+		t.Fatalf("after local sign-in: %d %s", resp.StatusCode, body)
+	}
+	if code, body := get(t, c, ts.URL+"/account"); code != 200 || !strings.Contains(body, "/assets/style.css") {
+		t.Fatalf("account page: %d", code)
+	}
+	a, _ := os.ReadFile(filepath.Join(dir, "access.jsonl"))
+	if !strings.Contains(string(a), `"event":"login"`) {
+		t.Errorf("audit: %s", a)
 	}
 }

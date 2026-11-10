@@ -3,7 +3,6 @@ package main
 import (
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/bolha/atualiza/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 )
 
 //go:embed templates
@@ -37,50 +37,40 @@ type webConfig struct {
 	roles                     []string
 	sessionTTL                time.Duration
 	dataDir, auditDir, lang   string
+	family                    string
 	loc                       *time.Location
+	auth                      auth.Config // from ATUALIZA_AUTH and friends (open/gcn/goweb)
 }
 
 func loadWebConfig() (webConfig, error) {
 	c := webConfig{
-		listen:       env("ATUALIZA_LISTEN", ":8080"),
-		baseURL:      strings.TrimRight(env("ATUALIZA_BASE_URL", ""), "/"),
-		instance:     strings.TrimRight(env("ATUALIZA_INSTANCE", env("ATUALIZA_MASTODON_URL", "")), "/"),
-		clientID:     env("ATUALIZA_CLIENT_ID", ""),
-		clientSecret: env("ATUALIZA_CLIENT_SECRET", ""),
-		secret:       []byte(env("ATUALIZA_SECRET", "")),
-		dataDir:      env("ATUALIZA_DATA", "/data"),
-		// the page only reads the rounds' data (mount it read-only); the access log
-		// is the one thing it writes, in a directory of its own
-		auditDir:   env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
-		lang:       env("ATUALIZA_LANG", "en"),
-		sessionTTL: 4 * time.Hour,
+		listen:  env("ATUALIZA_LISTEN", ":8080"),
+		dataDir: env("ATUALIZA_DATA", "/data"),
+		// the page only reads the rounds' data (mount it read-only); the access log and the
+		// local accounts are what it writes, in a directory of its own
+		auditDir: env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
+		lang:     env("ATUALIZA_LANG", "en"),
+		family:   env("ATUALIZA_FAMILY", "bolha"),
 	}
-	for _, r := range strings.Split(env("ATUALIZA_ROLES", ""), ",") {
-		if r = strings.TrimSpace(r); r != "" {
-			c.roles = append(c.roles, r)
+	// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance)
+	getenv := func(k string) string {
+		if k == "ATUALIZA_INSTANCE" && os.Getenv(k) == "" {
+			return os.Getenv("ATUALIZA_MASTODON_URL")
 		}
+		return os.Getenv(k)
 	}
 	var err error
-	if v := env("ATUALIZA_SESSION_TTL", ""); v != "" {
-		if c.sessionTTL, err = time.ParseDuration(v); err != nil || c.sessionTTL <= 0 {
-			return c, fmt.Errorf("ATUALIZA_SESSION_TTL: a duration like 4h")
-		}
+	if c.auth, err = auth.FromEnv("ATUALIZA", getenv, c.auditDir); err != nil {
+		return c, err
 	}
 	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
 		return c, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
 	}
-	switch {
-	case c.baseURL == "" || c.instance == "":
-		return c, errors.New("serve needs ATUALIZA_BASE_URL and ATUALIZA_INSTANCE (or ATUALIZA_MASTODON_URL)")
-	case c.clientID == "" || c.clientSecret == "":
-		return c, errors.New("serve needs ATUALIZA_CLIENT_ID and ATUALIZA_CLIENT_SECRET (an app on the instance, scope profile)")
-	case len(c.secret) < 32:
-		return c, errors.New("ATUALIZA_SECRET must have at least 32 characters")
-	case len(c.roles) == 0:
-		return c, errors.New("ATUALIZA_ROLES is required: the instance roles that may see the page")
-	}
 	if _, ok := texts[c.lang]; !ok {
 		return c, fmt.Errorf("ATUALIZA_LANG: %q (en, pt)", c.lang)
+	}
+	if c.family != "bolha" && c.family != "gcn" {
+		return c, fmt.Errorf("ATUALIZA_FAMILY: %q (bolha, gcn)", c.family)
 	}
 	return c, nil
 }
@@ -90,6 +80,7 @@ type server struct {
 	client *http.Client
 	audit  *auditLog
 	tmpl   *template.Template
+	auth   *auth.Auth
 }
 
 func newServer(cfg webConfig) (*server, error) {
@@ -109,7 +100,14 @@ func newServer(cfg webConfig) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}, nil
+	s := &server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
+	if s.cfg.family == "" {
+		s.cfg.family = "bolha"
+	}
+	if s.auth, err = s.newAuth(); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *server) routes() http.Handler {
@@ -120,9 +118,7 @@ func (s *server) routes() http.Handler {
 		w.Write([]byte("User-agent: *\nDisallow: /\n"))
 	})
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", publicAssets(http.FileServerFS(must(fs.Sub(assetsFS, "assets"))))))
-	mux.HandleFunc("GET /login", s.handleLogin)
-	mux.HandleFunc("GET /auth/callback", s.handleCallback)
-	mux.HandleFunc("POST /logout", s.handleLogout)
+	s.auth.Register(mux) // /login, /auth/callback, /logout (+ /account for local accounts)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)
@@ -154,8 +150,12 @@ type pageView struct {
 	Lang     string
 	Version  string
 	Account  string
-	Login    bool   // no session: the sign-in page
-	Error    string // error key, for the error page
+	Family   string
+	At       bool          // the account is a fediverse handle (shown as @name)
+	Local    bool          // local account: link to /account
+	CSRF     template.HTML // for the sign-out form
+	Login    bool          // no session: the sign-in page
+	Error    string        // error key, for the error page
 	Updated  string
 	Behind   []Update
 	Rows     []row
@@ -202,18 +202,19 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 
 func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
 	lang := s.language(w, r)
-	return pageView{T: webTexts(lang), Lang: lang, Version: version}
+	return pageView{T: webTexts(lang), Lang: lang, Version: version, Family: s.cfg.family}
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.currentSession(r)
+	u, ok := s.auth.User(r)
 	v := s.view(w, r)
 	if !ok {
 		v.Login = true
 		s.render(w, http.StatusOK, v)
 		return
 	}
-	v.Account = sess.Account
+	v.Account, v.At, v.Local = u.Name, u.Provider == "mastodon", u.Provider == "local"
+	v.CSRF = s.auth.CSRFInput(w, r)
 	v.All = r.URL.Query().Get("all") == "1"
 	rep, st, err := s.load()
 	if err != nil {
@@ -289,18 +290,6 @@ func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int,
 	v := s.view(w, r)
 	v.Error = key
 	s.render(w, status, v)
-}
-
-func roleAllowed(role string, allowed []string) bool {
-	if role == "" {
-		return false
-	}
-	for _, a := range allowed {
-		if strings.EqualFold(role, a) {
-			return true
-		}
-	}
-	return false
 }
 
 // --- audit -------------------------------------------------------------------
