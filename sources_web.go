@@ -72,7 +72,13 @@ func withPageSources(c *config, st *Store) *config {
 	}
 	if g.Enabled {
 		cp.sources["k8s"] = true
-		cp.k8sGitLab, cp.k8sProject, cp.k8sRef, cp.k8sPath = strings.TrimRight(g.GitLab, "/"), g.Project, g.Ref, g.Path
+		gitlab := strings.TrimRight(g.GitLab, "/")
+		if hostOf(gitlab) != hostOf(c.k8sGitLab) || hostOf(gitlab) == "" {
+			// the environment's token belongs to the environment's GitLab: never send it to
+			// a host set on the page (that one uses its own gitlab@<host> credential)
+			cp.k8sToken = ""
+		}
+		cp.k8sGitLab, cp.k8sProject, cp.k8sRef, cp.k8sPath = gitlab, g.Project, g.Ref, g.Path
 	} else {
 		delete(cp.sources, "k8s")
 	}

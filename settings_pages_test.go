@@ -146,11 +146,28 @@ func TestSourcesPage(t *testing.T) {
 	}
 	st, _ = openStore(filepath.Join(dir, "atualiza.db"), true)
 	defer st.Close()
-	c := withPageSources(&config{sources: map[string]bool{"ssh": true}}, st)
+	c := withPageSources(&config{sources: map[string]bool{"ssh": true}, k8sGitLab: "https://gitlab.example", k8sToken: "ENV-TOKEN"}, st)
+	if c.k8sToken != "" {
+		t.Fatal("the environment's token would go to the page's GitLab host")
+	}
 	if !c.sources["k8s"] || c.k8sGitLab != "https://git.other.example" || c.k8sProject != "ops/cluster" || c.k8sRef != "prod" {
 		t.Fatalf("applied: %+v", c)
 	}
 	if svcs := servicesFor("", "", c); !slices.Contains(svcs, "gitlab@git.other.example") {
 		t.Fatalf("no credential slot for the Git source's host: %v", svcs)
+	}
+}
+
+// The same host as the environment's keeps the environment's token.
+func TestPageSourceKeepsEnvTokenOnSameHost(t *testing.T) {
+	st, err := openStore(":memory:", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.SaveGitSource(GitSource{Enabled: true, GitLab: "https://gitlab.example", Project: "g/other", Ref: "main", Path: "apps"})
+	c := withPageSources(&config{sources: map[string]bool{}, k8sGitLab: "https://GitLab.example", k8sToken: "ENV-TOKEN"}, st)
+	if c.k8sToken != "ENV-TOKEN" || c.k8sProject != "g/other" {
+		t.Fatalf("%+v", c)
 	}
 }
