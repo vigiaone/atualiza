@@ -22,7 +22,7 @@
 {{if .Msg}}<div class="banner ok">{{index $T .Msg}}</div>{{end}}
 {{if .Err}}<div class="banner warn">{{index $T .Err}}</div>{{end}}
 
-<div class="cat"><h2><span class="pill src">{{$T.src_k8s}}</span> {{$T.src_git_title}}</h2><div class="rule"></div></div>
+<div class="cat"><h2><span class="pill src src-k8s">{{$T.src_k8s}}</span> {{$T.src_git_title}}</h2><div class="rule"></div></div>
 <p class="small">{{$T.src_git_about}}</p>
 <div class="tiles">
   <div class="tile"><div class="lab">{{$T.src_from}}</div><div class="val">{{if eq .Seen.GitOrigin "page"}}{{$T.src_from_page}}{{else if eq .Seen.GitOrigin "env"}}{{$T.src_from_env}}{{else}}—{{end}}</div></div>
@@ -44,7 +44,7 @@
   {{if .CanEdit}}<div class="actions"><button type="submit">{{$T.cred_save}}</button><span class="small">{{$T.src_token_hint}}</span></div>{{end}}
 </form>
 
-<div class="cat"><h2><span class="pill src">{{$T.src_ssh}}</span> {{$T.src_ssh_title}}</h2><div class="rule"></div></div>
+<div class="cat"><h2><span class="pill src src-ssh">{{$T.src_ssh}}</span> {{$T.src_ssh_title}}</h2><div class="rule"></div></div>
 <p class="small">{{$T.src_ssh_about}}</p>
 <div class="card">
 {{if .SSH}}
@@ -55,7 +55,7 @@
 {{else}}<p class="empty">{{$T.src_ssh_none}}</p>{{end}}
 </div>
 
-<div class="cat"><h2><span class="pill src">{{$T.src_kube}}</span> {{$T.src_kube_title}}</h2><div class="rule"></div></div>
+<div class="cat"><h2><span class="pill src src-kube">{{$T.src_kube}}</span> {{$T.src_kube_title}}</h2><div class="rule"></div></div>
 <div class="card prose"><p>{{$T.src_kube_soon}}</p></div>
 
 {{template "foot" .}}

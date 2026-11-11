@@ -3,6 +3,12 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.7.2 — 2026-11-11
+
+- Where an item was found reads at a glance: filled tags in colours of their own (Git orange,
+  SSH teal, file grey, manual violet, kubeconfig blue), apart from the outlined level tags;
+  the Monitors page uses the same for file and web.
+
 ## 0.7.1 — 2026-11-11
 
 - **`probe/install.sh`**: installs the SSH probe on a host in one command (user `atualiza`

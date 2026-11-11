@@ -66,7 +66,7 @@
   <tr>
     <td>{{if eq .Origin "file"}}<a class="mono" href="/monitors?view={{.FileIdx}}">{{.Line}}</a>{{else}}<span class="mono">{{.Line}}</span>{{end}}{{if .Note}}<br><span class="small">{{.Note}}</span>{{end}}{{if .Paused}} <span class="pill warn">{{$.T.mon_paused}}</span>{{end}}</td>
     <td><span class="pill">{{index $.T (printf "mon_t_%s" .Type)}}</span></td>
-    <td>{{if eq .Origin "web"}}<span class="pill accent">web</span><br><span class="small">{{.Author}} · {{.Created.Format "2006-01-02"}}</span>{{else}}<span class="pill info">{{$.T.mon_file}}</span>{{end}}</td>
+    <td>{{if eq .Origin "web"}}<span class="pill src src-web">{{$.T.src_web}}</span><br><span class="small">{{.Author}} · {{.Created.Format "2006-01-02"}}</span>{{else}}<span class="pill src src-watch">{{$.T.mon_file}}</span>{{end}}</td>
     <td class="rowact">{{if and $.Editor (eq .Origin "web") .Latest}}
       <form method="post" action="/monitors/{{.ID}}/updated">{{$.CSRF}}<button>{{printf $.T.mon_updated .Latest}}</button></form>
     {{end}}{{if and $.Editor (eq .Origin "web")}}
@@ -82,8 +82,8 @@
 
 <div class="cat"><h2>{{.T.lg_title}}</h2><div class="rule"></div></div>
 <dl class="legend">
-  <div><dt><span class="pill info">{{.T.mon_file}}</span></dt><dd>{{.T.mon_lg_file}}</dd></div>
-  <div><dt><span class="pill accent">web</span></dt><dd>{{.T.mon_lg_web}}</dd></div>
+  <div><dt><span class="pill src src-watch">{{.T.mon_file}}</span></dt><dd>{{.T.mon_lg_file}}</dd></div>
+  <div><dt><span class="pill src src-web">{{.T.src_web}}</span></dt><dd>{{.T.mon_lg_web}}</dd></div>
   <div><dt><span class="pill warn">{{.T.mon_paused}}</span></dt><dd>{{.T.mon_lg_paused}}</dd></div>
   <div><dt>{{.T.mon_test}}</dt><dd>{{.T.mon_lg_test}}</dd></div>
 </dl>

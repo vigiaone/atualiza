@@ -70,4 +70,11 @@ a.type:hover{border-color:var(--accent)}
 .field.bad input,.field.bad textarea,.field.bad select{border-color:var(--warn)}
 .field textarea{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:.84rem}
 .warn-text{color:var(--warn)}
-.pill.src{font-size:.68rem;padding:1px 7px;margin-top:3px}
+/* where an item was found: filled, in colours of their own, so they never read as the
+   level pills (major/minor/patch use the semantic colours) */
+.pill.src{font-size:.66rem;padding:1px 8px;margin-top:3px;border:0;color:#fff;font-weight:700;background:#6b7280}
+.pill.src-k8s{background:#c2410c}
+.pill.src-ssh{background:#0f766e}
+.pill.src-watch{background:#6b7280}
+.pill.src-web{background:#7c3aed}
+.pill.src-kube{background:#2563eb}

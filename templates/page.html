@@ -56,7 +56,7 @@
         <td class="v">{{.Tag}}</td>
         <td class="v{{if .New}} new{{end}}">{{.Latest}}{{if .Pin}}<br><span class="small">{{$.T.pin}} {{.Pin}}</span>{{end}}</td>
         <td>{{if .New}}<span class="pill accent">{{$.T.new}}</span> {{end}}{{if .Level}}<span class="pill {{lvclass .Level}}">{{.Level}}</span>{{end}}{{if .Data}} <span class="pill info">{{$.T.keeps_data}}</span>{{end}}</td>
-        <td class="where">{{join .Where ", "}}<br>{{range .From}}<span class="pill src">{{index $.T (printf "src_%s" .)}}</span> {{end}}</td>
+        <td class="where">{{join .Where ", "}}<br>{{range .From}}<span class="pill src src-{{.}}">{{index $.T (printf "src_%s" .)}}</span> {{end}}</td>
       </tr>
     {{end}}
     </tbody>
@@ -72,7 +72,7 @@
     <div><dt><span class="pill info">stateful</span></dt><dd>{{.T.lg_stateful}}</dd></div>
     <div><dt><span class="pill accent">{{.T.new}}</span></dt><dd>{{.T.lg_new}}</dd></div>
     <div><dt><span class="pill ok">{{.T.pin}}</span></dt><dd>{{.T.lg_pin}}</dd></div>
-    <div><dt><span class="pill src">{{.T.src_k8s}}</span> <span class="pill src">{{.T.src_ssh}}</span> <span class="pill src">{{.T.src_watch}}</span> <span class="pill src">{{.T.src_web}}</span></dt><dd>{{.T.lg_src}}</dd></div>
+    <div><dt><span class="pill src src-k8s">{{.T.src_k8s}}</span> <span class="pill src src-ssh">{{.T.src_ssh}}</span> <span class="pill src src-watch">{{.T.src_watch}}</span> <span class="pill src src-web">{{.T.src_web}}</span></dt><dd>{{.T.lg_src}}</dd></div>
   </dl>
 
   <div class="bar">{{if .All}}<a class="toggle" href="/">{{.T.show_behind}}</a>{{else}}<a class="toggle" href="/?all=1">{{.T.show_all}}</a>{{end}}</div>
@@ -84,7 +84,7 @@
     <thead><tr><th>{{.T.col_where}}</th><th>{{.T.col_image}}</th><th>{{.T.col_current}}</th><th>{{.T.col_latest}}</th><th>{{.T.col_status}}</th></tr></thead>
     <tbody>
     {{range .Rows}}
-      <tr><td class="where"><span class="pill src">{{index $.T (printf "src_%s" .Source)}}</span> {{.Where}}{{if .Container}} ({{.Container}}){{end}}</td><td class="img">{{short .Image}}</td><td class="v">{{.Tag}}</td><td class="v">{{.Verdict.Latest}}</td><td><span class="pill {{lvclass .Verdict.Level}}">{{.Verdict.Status}}</span></td></tr>
+      <tr><td class="where"><span class="pill src src-{{.Source}}">{{index $.T (printf "src_%s" .Source)}}</span> {{.Where}}{{if .Container}} ({{.Container}}){{end}}</td><td class="img">{{short .Image}}</td><td class="v">{{.Tag}}</td><td class="v">{{.Verdict.Latest}}</td><td><span class="pill {{lvclass .Verdict.Level}}">{{.Verdict.Status}}</span></td></tr>
     {{end}}
     </tbody>
   </table>
