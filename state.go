@@ -102,6 +102,7 @@ type Update struct {
 	New    bool     // in the report: announced since the last one
 	Group  []string // in a message: sibling images folded into this line (last path element)
 	Where  []string
+	From   []string // where it was found: k8s, ssh, watch, web, kube (the page shows them)
 }
 
 // group the actionable items by image:tag, sorted major first.
@@ -128,10 +129,14 @@ func group(items []Item) []Update {
 		if !contains(u.Where, w) {
 			u.Where = append(u.Where, w)
 		}
+		if !contains(u.From, it.Source) {
+			u.From = append(u.From, it.Source)
+		}
 	}
 	out := make([]Update, 0, len(by))
 	for _, u := range by {
 		sort.Strings(u.Where)
+		sort.Strings(u.From)
 		out = append(out, *u)
 	}
 	rank := map[string]int{"major": 0, "minor": 1, "patch": 2}

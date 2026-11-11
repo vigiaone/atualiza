@@ -274,6 +274,12 @@ var webText = map[string]map[string]string{
 		"done_ch_delete":     "Channel deleted.",
 		"done_ch_test":       "Test queued. The worker sends it within 30 seconds.",
 		"done_ch_importing":  "Import queued. The worker does it within 30 seconds.",
+		"src_k8s":            "Git",
+		"src_ssh":            "SSH",
+		"src_watch":          "file",
+		"src_web":            "manual",
+		"src_kube":           "kubeconfig",
+		"lg_src":             "Where it was found: Git (the Kubernetes manifests in a repository), SSH (the probe on a host), file (the watch file), manual (added on this page), kubeconfig (the cluster's API).",
 	},
 	"pt": {
 		"lede":               "O que roda nos nossos servidores e já tem versão estável mais nova. Só para a equipe.",
@@ -548,6 +554,12 @@ var webText = map[string]map[string]string{
 		"done_ch_delete":     "Canal apagado.",
 		"done_ch_test":       "Teste na fila. O worker manda em até 30 segundos.",
 		"done_ch_importing":  "Importação na fila. O worker faz em até 30 segundos.",
+		"src_k8s":            "Git",
+		"src_ssh":            "SSH",
+		"src_watch":          "arquivo",
+		"src_web":            "manual",
+		"src_kube":           "kubeconfig",
+		"lg_src":             "Onde foi achado: Git (os manifests do Kubernetes num repositório), SSH (o probe num host), arquivo (o arquivo de watch), manual (cadastrado nesta página), kubeconfig (a API do cluster).",
 	},
 }
 

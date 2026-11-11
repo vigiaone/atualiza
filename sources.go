@@ -17,7 +17,7 @@ import (
 
 // Item is one running image somewhere: a container in a Kubernetes app, or on a host.
 type Item struct {
-	Source    string  `json:"source"`              // k8s | ssh | watch
+	Source    string  `json:"source"`              // k8s (Git) | ssh (probe) | watch (file) | web (page) | kube (kubeconfig)
 	Where     string  `json:"where"`               // k8s: app; ssh: host or host/guest
 	Namespace string  `json:"namespace,omitempty"` // k8s
 	Container string  `json:"container,omitempty"` // ssh: container name

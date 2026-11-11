@@ -121,7 +121,11 @@ func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (it
 			notes = append(notes, "watch "+w.Name+": "+err.Error())
 			continue
 		}
-		items = append(items, Item{Source: "watch", Where: w.Name, Image: w.Name, Tag: cur,
+		src := "watch"
+		if w.Web {
+			src = "web"
+		}
+		items = append(items, Item{Source: src, Where: w.Name, Image: w.Name, Tag: cur,
 			watch: &Rule{Pattern: w.Name, Kind: w.Kind, Target: w.Target, Web: w.Web}})
 	}
 	return items, notes
