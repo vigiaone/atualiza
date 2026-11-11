@@ -3,6 +3,13 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.4.1 — 2026-11-10
+
+- Web monitors and upstream lookups: "public address" is now deny-by-default, also refusing the
+  IPv6 prefixes that carry an IPv4 address (NAT64, 6to4, Teredo) and the reserved ranges.
+- On the Monitors page, people who can only view see the host of a JSON version address, not
+  its path or query (it may carry a token).
+
 ## 0.4.0 — 2026-11-10
 
 - New page **Monitors** (`/monitors`), in Portuguese and English: everyone signed in sees what

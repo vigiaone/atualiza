@@ -74,7 +74,8 @@ func TestUpstreamTarget(t *testing.T) {
 }
 
 func TestPublicOnly(t *testing.T) {
-	for _, a := range []string{"127.0.0.1", "10.1.2.3", "192.168.99.38", "172.31.250.2", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "0.0.0.0"} {
+	for _, a := range []string{"127.0.0.1", "10.1.2.3", "192.168.99.38", "172.31.250.2", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "0.0.0.0",
+		"64:ff9b::a00:1", "64:ff9b::7f00:1", "2002:a00:1::1", "2001:0:a00:1::1", "198.18.0.1", "192.0.0.8", "240.0.0.1", "203.0.113.5", "2001:db8::1", "::ffff:127.0.0.1"} {
 		if publicAddr(netip.MustParseAddr(a)) {
 			t.Errorf("%s counted as public", a)
 		}
@@ -248,5 +249,12 @@ func TestMonitorsPage(t *testing.T) {
 	// pt page
 	if _, body := get(t, ed, ts.URL+"/monitors?lang=pt"); !strings.Contains(body, "Novo monitor: imagem Docker") {
 		t.Error("pt page")
+	}
+}
+
+func TestRedactJSON(t *testing.T) {
+	got := redactJSON("pmg   json:https://pmg.example.org/api/v?token=SECRET#data.version   gitlab   https://gitlab.com|pmg/pmg")
+	if strings.Contains(got, "SECRET") || !strings.Contains(got, "json:https://pmg.example.org/…#data.version") {
+		t.Fatal(got)
 	}
 }

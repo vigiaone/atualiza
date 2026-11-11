@@ -87,6 +87,12 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	for _, m := range ms {
 		v.Rows = append(v.Rows, monitorRow{Monitor: m, Line: m.Line(), Origin: "web"})
 	}
+	if !v.Editor {
+		// a JSON version address may carry a token in its path or query: viewers see the host
+		for i := range v.Rows {
+			v.Rows[i].Line = redactJSON(v.Rows[i].Line)
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.tmpl.ExecuteTemplate(w, "monitors.html", v); err != nil {
@@ -310,4 +316,22 @@ func shortErr(err error) string {
 		return "timeout"
 	}
 	return "no answer"
+}
+
+// redactJSON keeps only the scheme and host of json:URL#field sources in a line.
+func redactJSON(line string) string {
+	f := strings.Fields(line)
+	for i, x := range f {
+		spec, ok := strings.CutPrefix(x, "json:")
+		if !ok {
+			continue
+		}
+		u, field, _ := strings.Cut(spec, "#")
+		if p, err := url.Parse(u); err == nil && p.Host != "" {
+			f[i] = "json:" + p.Scheme + "://" + p.Host + "/…#" + field
+		} else {
+			f[i] = "json:…"
+		}
+	}
+	return strings.Join(f, "   ")
 }
