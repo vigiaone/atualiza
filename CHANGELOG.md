@@ -3,6 +3,20 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.7.0 — 2026-11-11
+
+- **Where each item came from** is shown on the report: Git (Kubernetes manifests in a
+  repository), SSH (the probe on a host), file (the watch file), manual (added on the page)
+  and, from 0.8, kubeconfig.
+- Monitors: **"Software I use"** comes first: name, where its versions come out (GitHub,
+  GitLab, Forgejo or now a **Docker Hub** image) and the version in use; **"I updated to X"**
+  moves the version in use to the newer one the last round found. The image monitor becomes
+  the advanced **comparison rule**.
+- New page **Settings → Sources**: the Kubernetes manifests source (GitLab, project, branch,
+  directory) can be set here and wins over `ATUALIZA_K8S_*`; a private repository uses the
+  gitlab@<host> credential (sent as `Authorization`, also for `ATUALIZA_K8S_TOKEN`). The SSH
+  targets are listed with how the last round went (set on the host by its setup, as before).
+
 ## 0.6.0 — 2026-11-11
 
 - New page **Settings → Credentials**: tokens for GitHub (without scopes), Docker Hub (username
