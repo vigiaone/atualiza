@@ -24,6 +24,13 @@ bash -n probe/atualiza-probe
   it never takes arguments, never writes outside its lock file, and must give up (not wait) when
   `/etc/pve` doesn't answer.
 - **The SSH client never trusts a host it doesn't know** (`knownhosts`, no accept-new).
-- **A version is announced once.** `state.json` is only written after the messages went out;
-  `-dry-run` touches nothing.
+- **A version is announced once.** The state is only saved after the messages went out; held
+  alerts are not marked; `-dry-run` touches nothing (the database opens read-only, or in memory
+  before the first real round).
+- **Scheduling lives in the database, never in cron.** The worker (`worker.go`, goweb `jobs`)
+  queues and runs rounds and the report; the page writes the schedule and queues "run now", and
+  never runs a round itself (it holds no secret).
+- **Shared code is imported, not copied.** Schedule, queue, database opening (and, next, sealed
+  secrets and notification transports) are open/gcn/goweb packages: fix them there, release
+  goweb, `go get` it here.
 - Every `VERSION` bump needs its `CHANGELOG.md` entry (`TestChangelogHasVersion`).

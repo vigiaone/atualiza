@@ -80,15 +80,25 @@ refuses hosts it doesn't know and host keys that changed.
 
 ### 3. Run it
 
+The worker runs the rounds and the report on a schedule kept in the database, changed on the
+page (Settings → Schedule). Nothing goes in cron:
+
 ```sh
-docker run --rm \
+docker run -d --restart unless-stopped --stop-timeout 600 --name atualiza-worker \
   -v atualiza-data:/data -v /etc/atualiza:/config:ro \
-  --env-file /etc/atualiza/env \
-  registry.gutocarvalho.net/images/atualiza:0.1.0-BUILD
+  --env-file /etc/atualiza/env --no-healthcheck \
+  registry.gutocarvalho.net/images/atualiza:0.5.0-BUILD worker
 ```
 
-from cron, every hour. `-dry-run` prints the messages without sending them or touching the state;
-`-report` sends the report now; `-table` prints every image, not only the ones behind.
+Its first schedule is cron's old one: a round every hour at :47 and the report at
+`ATUALIZA_REPORT`'s hour (daily; a weekday there is not kept). A slot the last round already
+covered is not run again, so moving from cron to the worker never repeats a round. Alerts can
+be held for maintenance: new versions are then neither sent nor marked, and go out after.
+
+One round from the command line still works (`atualiza`, no command): `-dry-run` prints the
+messages without sending them or writing anything; `-report` sends the report now; `-table`
+prints every image, not only the ones behind. On the command line the report goes with the
+first round at or after `ATUALIZA_REPORT`'s hour, as before.
 
 Upstream tags are kept for `ATUALIZA_UPSTREAM_TTL` (6 hours) between rounds, so hourly rounds stay
 well under Docker Hub's anonymous limit; a new release shows up within that time.
@@ -101,15 +111,16 @@ An application on the instance (Preferences → Development, scope `profile` onl
 ```sh
 docker run -d --restart unless-stopped --name atualiza-web -p 127.0.0.1:8096:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -v atualiza-data:/data:ro -v atualiza-web:/audit -e ATUALIZA_AUDIT_DIR=/audit \
+  -v atualiza-data:/data -v atualiza-web:/audit -e ATUALIZA_AUDIT_DIR=/audit \
   --env-file /etc/atualiza/web.env \
   --health-cmd "/atualiza serve -healthcheck" \
   registry.gutocarvalho.net/images/atualiza:0.2.0-BUILD serve
 ```
 
-behind your TLS proxy. It reads the rounds' data volume read-only and writes only `access.jsonl`
-(who signed in, who was refused) in its own directory: a page exposed to the internet can't touch
-what the rounds announce. Only the username and role are read from the instance, and the
+behind your TLS proxy. It shares the database with the worker: it reads the last round and writes
+the web monitors, the schedule and the jobs people ask for ("run a round now"); `access.jsonl`
+(who signed in, who changed what) goes in its own directory. It never runs a round or holds the
+bot's secrets. Only the username and role are read from the instance, and the
 token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to it.
 
 | Variable (serve) | Default | |
@@ -125,7 +136,7 @@ token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to
 | `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` (any OpenID Connect provider) or `local` (accounts kept here) |
 | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
 | `ATUALIZA_SITE`, `ATUALIZA_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
-| `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | monitors added on the Monitors page (editors and admins); point the rounds' `ATUALIZA_MONITORS` at the same file (read-only) |
+| `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file: imported into the database once, then no longer used |
 | `ATUALIZA_RULES`, `ATUALIZA_WATCH` | | optional on the page: listed read-only on Monitors |
 
 Sign-in comes from [open/gcn/goweb](https://gitlab.gutocarvalho.net/open/gcn/goweb) (`auth`),
@@ -157,19 +168,24 @@ set up TOTP at the first sign-in.
 | `ATUALIZA_NOTIFY_TO` | | accounts to message, `alice, bob@other.example` |
 | `ATUALIZA_LANG` | `en` | `en` or `pt` |
 | `ATUALIZA_TIMEZONE` | `UTC` | for the report hour |
-| `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`; sent by the first round at or after that hour |
+| `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`: the worker's first schedule (daily), and on the command line the first round at or after that hour sends it |
 | `ATUALIZA_UPSTREAM_TTL` | `6h` | how long upstream tags are reused; `0` asks every round |
 | `ATUALIZA_PUSH_URL` | | Uptime Kuma push monitor: up after a round, down when it fails |
 | `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and a link (with `ATUALIZA_REPORT_URL`) |
 | `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
-| `ATUALIZA_DATA` | `/data` | `state.json`, `report.json` and `upstream.json` (the tag cache) |
+| `ATUALIZA_DATA` | `/data` | the database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
+| `ATUALIZA_DB` | `<data>/atualiza.db` | the database (SQLite): web monitors, what was announced, the last round, the schedule and jobs |
 
 ## Architecture
 
-One Go binary that runs one round and exits; cron is the scheduler. No database: `state.json`
-keeps, per image and tag, the newest upstream version already announced (and a week of what was
-announced when, for the report), so a message only carries news and a version is never announced
-twice. Images that stop running are dropped from it.
+One Go binary: `atualiza worker` runs the rounds and the report from a schedule in the database
+(open/gcn/goweb `jobs`: a queue in SQLite with leases and unique keys, so a slot never runs twice),
+`atualiza serve` is the page, and `atualiza` alone runs one round. The database (SQLite through
+goweb `sqlitekit`, WAL so the page and the worker share it) keeps the web monitors, the last
+round, and, per image and tag, the newest upstream version already announced (and a week of what
+was announced when, for the report), so a message only carries news and a version is never
+announced twice. Images that stop running are dropped from it. 0.4's `state.json`,
+`report.json` and `monitors.json` are imported once.
 
 ```
 k8s manifests (GitLab archive) ─┐

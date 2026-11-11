@@ -3,6 +3,24 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.5.0 — 2026-11-11
+
+- **Own database** (SQLite, `ATUALIZA_DB`): web monitors, what was announced and the last round.
+  0.4's `monitors.json`, `state.json` and `report.json` are imported once, by whichever starts
+  first (page or worker). `state.json` and `report.json` are still written as copies for pages
+  before 0.5.
+- **`atualiza worker` replaces cron**: rounds and the daily report run on a schedule kept in the
+  database (open/gcn/goweb 0.5 `jobs`). Its first schedule is cron's (every hour at :47, report
+  at `ATUALIZA_REPORT`'s hour); a slot the last round covered is not run again. A weekday in
+  `ATUALIZA_REPORT` is not kept by the worker (the report is daily).
+- New page **Settings → Schedule**: administrators change how often rounds run, the minute, the
+  report hour and time zone, and can **hold alerts** for maintenance (new versions are neither
+  sent nor marked, and go out after); editors can run a round or send the report now; everyone
+  sees the worker's state, the next rounds, the latest jobs and who changed the schedule.
+- **Monitors**: a monitor from the rules or watch file opens in the form, read-only; editors
+  can **use it as a model** for a web monitor.
+- open/gcn/goweb 0.5.0 (QR code on the TOTP setup page).
+
 ## 0.4.2 — 2026-11-10
 
 - When a JSON version address can't be read, the note in the report and the DM says why, not
