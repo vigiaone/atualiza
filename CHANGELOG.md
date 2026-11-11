@@ -7,7 +7,7 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 - With local accounts, administrators manage the accounts on a page of their own
   (`/admin/users`, linked from your account page): create, change level, new password, reset
-  two-step sign-in, turn off or on. `atualiza user delete` on the command line. From open/gcn/goweb 0.3.0.
+  two-step sign-in, turn off or on. `atualiza user delete` on the command line. From open/gcn/goweb 0.3.1.
 
 ## 0.3.1 — 2026-11-10
 
