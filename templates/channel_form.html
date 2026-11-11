@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>atualiza · {{.T.tab_notifications}}</title>
+<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/atualiza.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+{{template "top" .}}
+{{$T := .T}}{{$lang := .Lang}}{{$csrf := .CSRF}}
+<section class="hero">
+  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <h1>{{if .ID}}{{$T.ch_edit_title}} <em>{{.Name}}</em>{{else}}{{$T.ch_new_title}} <em>{{.Kind.Label}}</em>{{end}}</h1>
+  <p class="lede">{{index .Kind.About $lang}}</p>
+</section>
+
+{{if .Err}}<div class="banner warn">{{index $T .Err}}</div>{{end}}
+<div class="banner">{{$T.ch_banner}}</div>
+
+<form class="card form" method="post" action="/settings/notifications/save">
+  {{$csrf}}
+  <input type="hidden" name="kind" value="{{.Kind.Name}}">
+  {{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+  <div class="grid">
+    <div class="field">
+      <label class="l" for="name">{{$T.ch_name}}</label>
+      <input id="name" name="name" value="{{.Name}}" maxlength="60" required>
+    </div>
+    <div class="field">
+      <label class="l">{{$T.ch_state}}</label>
+      <div class="checks"><label><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> {{$T.ch_on}}</label></div>
+    </div>
+    {{range .Fields}}
+    <div class="field{{if eq .Type "emails"}} full{{end}}{{if .ErrKey}} bad{{end}}">
+      <label class="l" for="f_{{.Key}}">{{index .Label $lang}}{{if .Required}} *{{end}}</label>
+      {{if eq .Type "secret"}}
+        {{if .Saved}}<div class="secret"><span class="pill ok">{{$T.cred_saved}}</span> <span class="small">{{$T.ch_secret_keep}}</span></div>{{end}}
+        <input id="f_{{.Key}}" name="f_{{.Key}}" type="password" autocomplete="off" maxlength="2000"{{if .Saved}} placeholder="{{$T.cred_replace}}"{{end}}>
+      {{else if eq .Type "bool"}}
+        <div class="checks"><label><input id="f_{{.Key}}" type="checkbox" name="f_{{.Key}}" value="1"{{if .Value}} checked{{end}}> {{index .Label $lang}}</label></div>
+      {{else if eq .Type "select"}}
+        <select id="f_{{.Key}}" name="f_{{.Key}}">{{$val := .Value}}{{range .Options}}<option{{if eq . $val}} selected{{end}}>{{.}}</option>{{end}}</select>
+      {{else if eq .Type "emails"}}
+        <textarea id="f_{{.Key}}" name="f_{{.Key}}" rows="3">{{.Value}}</textarea>
+      {{else if eq .Type "int"}}
+        <input id="f_{{.Key}}" name="f_{{.Key}}" value="{{.Value}}" inputmode="numeric" class="mono">
+      {{else}}
+        <input id="f_{{.Key}}" name="f_{{.Key}}" value="{{.Value}}"{{if eq .Type "url"}} class="mono"{{end}} maxlength="2000">
+      {{end}}
+      {{if .ErrKey}}<div class="hint warn-text">{{index $T (printf "ch_%s" .ErrKey)}}</div>{{end}}
+      {{with index .Help $lang}}<div class="hint">{{.}}</div>{{end}}
+    </div>
+    {{end}}
+    <div class="field full sep">
+      <label class="l">{{$T.ch_receives}}</label>
+      <div class="seg">{{$rc := .Receives}}{{range .Receive}}<label><input type="checkbox" name="receives" value="{{.}}"{{if has $rc .}} checked{{end}}> {{index $T (printf "rcv_%s" .)}}</label>{{end}}</div>
+      <div class="hint">{{$T.ch_lg_receives}}</div>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="submit">{{$T.cred_save}}</button>
+    <a class="small" href="/settings/notifications">{{$T.back}}</a>
+  </div>
+</form>
+{{template "foot" .}}
+</div>
+</body>
+</html>

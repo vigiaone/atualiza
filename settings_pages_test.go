@@ -1,0 +1,114 @@
+package main
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/notify"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
+)
+
+// publishKey plays the worker: it publishes its public key in the database.
+func publishKey(t *testing.T, dir string) *seal.Key {
+	t.Helper()
+	priv, _ := seal.NewPrivate()
+	key, _ := seal.ParsePrivate(priv)
+	st, err := openStore(filepath.Join(dir, "atualiza.db"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.SetMeta("worker_pubkey", key.PublicHex())
+	return key
+}
+
+func TestCredentialsPage(t *testing.T) {
+	ts, dir, _ := monitorsServer(t)
+	os.WriteFile(filepath.Join(dir, "rules"), []byte("git.example/x   gitlab   https://git.example|g/x\n"), 0o600)
+	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
+	if _, body := get(t, ad, ts.URL+"/settings/credentials"); !strings.Contains(body, "has not published its key") || !strings.Contains(body, "git.example") {
+		t.Fatal("no key warning or no host slot")
+	}
+	key := publishKey(t, dir)
+	save := url.Values{"service": {"gitlab@git.example"}, "op": {"save"}, "value": {"glpat-SECRET-123456"}}
+	if code, _ := post(t, vi, ts.URL+"/settings/credentials", save); code != 403 {
+		t.Fatalf("viewer saved: %d", code)
+	}
+	if code, _ := post(t, ad, ts.URL+"/settings/credentials", url.Values{"service": {"gitlab@evil.example"}, "op": {"save"}, "value": {"x12345678"}}); code != 400 {
+		t.Fatalf("a service no file names: %d", code)
+	}
+	code, body := post(t, ad, ts.URL+"/settings/credentials", save)
+	if code != 200 || !strings.Contains(body, "Credential saved") || strings.Contains(body, "SECRET") {
+		t.Fatalf("save: %d", code)
+	}
+	hub := url.Values{"service": {"dockerhub"}, "op": {"save"}, "user": {"ana"}, "value": {"dckr_pat_HUBSECRET"}}
+	post(t, ad, ts.URL+"/settings/credentials", hub)
+	st, _ := openStore(filepath.Join(dir, "atualiza.db"), true)
+	defer st.Close()
+	sealed, _ := st.SealedCredentials()
+	if v, err := key.OpenBound(sealed["gitlab@git.example"], creds.Binding("gitlab@git.example")); err != nil || v != "glpat-SECRET-123456" {
+		t.Fatalf("sealed gitlab: %q %v", v, err)
+	}
+	if v, _ := key.OpenBound(sealed["dockerhub"], creds.Binding("dockerhub")); v != "ana:dckr_pat_HUBSECRET" {
+		t.Fatalf("sealed hub: %q", v)
+	}
+	js, _ := st.Jobs(5)
+	if len(js) != 2 || js[0].Kind != "test_credential" || js[0].UniqueKey != "test@dockerhub" {
+		t.Fatalf("tests queued: %+v", js)
+	}
+	for _, c := range []string{"/settings/credentials", "/settings", "/"} {
+		if _, body := get(t, vi, ts.URL+c); strings.Contains(body, "SECRET") {
+			t.Fatalf("a secret on %s", c)
+		}
+	}
+}
+
+func TestNotificationsPage(t *testing.T) {
+	ts, dir, _ := monitorsServer(t)
+	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
+	key := publishKey(t, dir)
+	if _, body := get(t, vi, ts.URL+"/settings/notifications"); !strings.Contains(body, "No channel yet") || strings.Contains(body, "Import the environment") {
+		t.Fatal("viewer page")
+	}
+	if code, _ := get(t, vi, ts.URL+"/settings/notifications/form?kind=mastodon"); code != 403 {
+		t.Fatalf("viewer form: %d", code)
+	}
+	if _, body := get(t, ad, ts.URL+"/settings/notifications/form?kind=mastodon"); !strings.Contains(body, `name="f_instance"`) {
+		t.Fatal("no form from the kind's fields")
+	}
+	ch := url.Values{"kind": {"mastodon"}, "name": {"Bot DM"}, "enabled": {"1"}, "receives": {"news", "failures"},
+		"f_instance": {"https://bolha.example"}, "f_token": {"MASTO-SECRET-1"}, "f_mention": {"guto"}, "f_visibility": {"direct"}, "f_max_chars": {"1200"}}
+	if code, body := post(t, ad, ts.URL+"/settings/notifications/save", ch); code != 200 || !strings.Contains(body, "Channel created") || strings.Contains(body, "MASTO-SECRET") {
+		t.Fatalf("create: %d", code)
+	}
+	st, _ := openStore(filepath.Join(dir, "atualiza.db"), true)
+	defer st.Close()
+	chans, _ := st.Channels()
+	if len(chans) != 1 || chans[0].Settings["token"] != "" {
+		t.Fatalf("stored: %+v", chans)
+	}
+	m, _ := notify.KindByName("mastodon")
+	if v, err := key.OpenBound(chans[0].Sealed["token"], m.Binding("token", chans[0].Settings)); err != nil || v != "MASTO-SECRET-1" {
+		t.Fatalf("sealed token: %v", err)
+	}
+	// moving the channel to another instance without typing the token again is refused
+	moved := url.Values{"id": {"1"}, "name": {"Bot DM"}, "enabled": {"1"}, "receives": {"news"}, "f_instance": {"https://evil.example"}, "f_visibility": {"direct"}, "f_max_chars": {"500"}}
+	if code, body := post(t, ad, ts.URL+"/settings/notifications/save", moved); code != 422 || !strings.Contains(body, "type this secret again") {
+		t.Fatalf("moved without the token: %d", code)
+	}
+	if code, _ := post(t, ad, ts.URL+"/settings/notifications/state", url.Values{"id": {"1"}, "op": {"delete"}}); code != 409 {
+		t.Fatalf("deleted while on: %d", code)
+	}
+	post(t, ad, ts.URL+"/settings/notifications/state", url.Values{"id": {"1"}, "op": {"test"}})
+	if _, body := get(t, vi, ts.URL+"/settings/notifications"); !strings.Contains(body, "Bot DM") || strings.Contains(body, "MASTO-SECRET") || !strings.Contains(body, "https://bolha.example") {
+		t.Fatal("viewer list")
+	}
+	js, _ := st.Jobs(5)
+	if len(js) != 1 || js[0].Kind != "test_channel" || js[0].UniqueKey != "test@ch1" {
+		t.Fatalf("test job: %+v", js)
+	}
+}

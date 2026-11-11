@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -110,6 +111,7 @@ func newServer(cfg webConfig) (*server, error) {
 		// clock: a time where the schedule counts hours
 		"clock": func(t time.Time, loc *time.Location) string { return t.In(loc).Format("2006-01-02 15:04") },
 		"list":  func(v ...string) []string { return v },
+		"has":   func(list []string, v string) bool { return slices.Contains(list, v) },
 	}).ParseFS(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -160,6 +162,7 @@ func (s *server) routes() http.Handler {
 	s.monitorRoutes(mux)
 	s.settingsRoutes(mux)
 	s.credentialRoutes(mux)
+	s.notificationRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)
