@@ -3,6 +3,10 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.7.4 — 2026-11-11
+
+- Notifications: Microsoft Teams shows among the coming channel kinds (open/gcn/goweb 0.5.1).
+
 ## 0.7.3 — 2026-11-11
 
 - Header as in VISUAL.md: everything on the right as pills (tabs, release notes, PT · EN, the
