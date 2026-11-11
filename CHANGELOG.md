@@ -3,6 +3,27 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.6.0 — 2026-11-11
+
+- New page **Settings → Credentials**: tokens for GitHub (without scopes), Docker Hub (username
+  and access token) and one slot per GitLab or Forgejo/Gitea host the rules and watch files
+  name. The page seals each value with the worker's key (`ATUALIZA_WORKER_KEY`, open/gcn/goweb
+  `seal`, bound to its service) and never shows it back; the worker opens them for each round
+  and tests them on request (a GitHub token with scopes or a GitLab token that can write is
+  flagged). A host token is only sent to its own host, in `Authorization` (dropped if a
+  redirect leaves the host). A saved GitHub token wins over `ATUALIZA_GITHUB_TOKEN`.
+- **Monitors added on the page are looked up anonymously** on every upstream: no saved
+  credential (a fine-grained GitHub token or a GitLab token may see private projects) serves
+  them, and their lookups never share the tag cache with one made with a credential. Forgejo
+  repository paths are checked (`owner/repo`, no `..`).
+- New page **Settings → Notifications**: channels for Mastodon (a thread when it does not fit),
+  Mattermost and e-mail (open/gcn/goweb `notify`), each receiving the news, the daily report
+  and/or failure notices; a form built from the kind's fields, test, on/off, delete, the latest
+  deliveries. **Import the environment's account** turns `ATUALIZA_MASTODON_*` into a channel
+  that posts exactly what the bot posted (pinned by a golden test). While no channel exists, the
+  environment's account is used as before; when channels exist but none takes the news, new
+  versions are held, not lost. The worker checks every stored value again before sending.
+
 ## 0.5.0 — 2026-11-11
 
 - **Own database** (SQLite, `ATUALIZA_DB`): web monitors, what was announced and the last round.

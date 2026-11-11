@@ -95,6 +95,19 @@ Its first schedule is cron's old one: a round every hour at :47 and the report a
 covered is not run again, so moving from cron to the worker never repeats a round. Alerts can
 be held for maintenance: new versions are then neither sent nor marked, and go out after.
 
+Credentials and notification channels are set on the page (Settings → Credentials,
+Notifications). The page seals secrets with the worker's public key; give the worker its
+private key, and only the worker:
+
+```sh
+( umask 077; printf 'ATUALIZA_WORKER_KEY=%s\n' "$(openssl rand -hex 32)" > /etc/atualiza/worker.env )
+# ... --env-file /etc/atualiza/worker.env on the worker's docker run
+```
+
+Keep that file: a new key leaves every sealed secret unreadable (type them again). Until a
+channel exists, messages go through `ATUALIZA_MASTODON_*` as before; "Import the environment's
+account" on the Notifications page makes a channel of it.
+
 One round from the command line still works (`atualiza`, no command): `-dry-run` prints the
 messages without sending them or writing anything; `-report` sends the report now; `-table`
 prints every image, not only the ones behind. On the command line the report goes with the
@@ -163,6 +176,7 @@ set up TOTP at the first sign-in.
 | `ATUALIZA_RULES` | | rules file |
 | `ATUALIZA_INFRA` | `no` | `yes` to include databases, caches and base images |
 | `ATUALIZA_GITHUB_TOKEN` | | any token without scopes; avoids GitHub's anonymous rate limit |
+| `ATUALIZA_WORKER_KEY` | | the worker's key (64 hex characters): opens credentials and channel secrets saved on the page; give it to the worker only |
 | `ATUALIZA_MASTODON_URL` | | the bot's instance |
 | `ATUALIZA_MASTODON_TOKEN` | | the bot's token |
 | `ATUALIZA_NOTIFY_TO` | | accounts to message, `alice, bob@other.example` |

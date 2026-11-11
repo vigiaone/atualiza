@@ -30,7 +30,16 @@ bash -n probe/atualiza-probe
 - **Scheduling lives in the database, never in cron.** The worker (`worker.go`, goweb `jobs`)
   queues and runs rounds and the report; the page writes the schedule and queues "run now", and
   never runs a round itself (it holds no secret).
-- **Shared code is imported, not copied.** Schedule, queue, database opening (and, next, sealed
-  secrets and notification transports) are open/gcn/goweb packages: fix them there, release
-  goweb, `go get` it here.
+- **Shared code is imported, not copied.** Schedule, queue, database opening, sealed secrets,
+  credentials and notification transports are open/gcn/goweb packages: fix them there, release
+  goweb, `go get` it here. What the messages say stays here (`notify.go`, `channels_worker.go`).
+- **Secrets are sealed for the worker.** The page stores only sealed text and never shows a
+  secret back; secrets never go in job payloads, results, logs or pages (`TestCredentialsPage`,
+  `TestNotificationsPage`). The worker re-checks every value the page wrote before using it.
+- **Credentials never serve web monitors.** Lookups for monitors added on the page are
+  anonymous on every upstream and never share the tag cache with a lookup made with a
+  credential; a host token goes to its exact host only (`TestWebMonitorsAnonymousEverywhere`,
+  `TestHostTokensStayOnTheirHost`).
+- **The bot's posts don't change by accident.** `testdata/mastodon-posts.golden` pins them, through
+  the environment's account and through an imported channel.
 - Every `VERSION` bump needs its `CHANGELOG.md` entry (`TestChangelogHasVersion`).
