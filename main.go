@@ -227,6 +227,9 @@ type roundOpts struct {
 	forceReport bool // send the report now
 	table       bool // print every image
 	print       bool // print the table (the command line)
+	// deliver sends the round's message through the channels set on the page; nil = the
+	// Mastodon account in the environment (ATUALIZA_MASTODON_*), as before 0.6.
+	deliver func(ctx context.Context, out outgoing) error
 	// autoReport: the first round at or after the report hour sends the report (the
 	// command line, run from cron). The worker queues the report as a job of its own.
 	autoReport bool
@@ -411,23 +414,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		}
 		news = nil // not sent, not marked: they go out when the hold ends
 	}
-	mentions := mentionsOf(c.notifyTo)
-	var parts []string
-	m := &Mastodon{HTTP: hc, Base: c.mastoURL, Token: c.mastoToken, UA: ua}
-	limit := 500
-	if c.mastoURL != "" {
-		limit = m.Limit(ctx)
-	}
-	if c.maxChars > 0 {
-		limit = min(limit, c.maxChars)
-	}
-	say := func(h string, list []Update, footer []string) []string {
-		parts := messages(h, list, footer, mentions, limit, t)
-		if len(parts) > 1 && c.reportURL != "" {
-			return short(h, list, mentions, limit, c.reportURL, t)
-		}
-		return parts
-	}
+	var out *outgoing
 	if summary {
 		// everything behind; the ones announced since the last report (or now) marked new
 		fresh := st.since(st.LastReportAt)
@@ -447,13 +434,13 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		if len(notes) > 0 {
 			footer = append(footer, fmt.Sprintf(t["unreach"], strings.Join(notes, "; ")))
 		}
-		parts = say(h, marked, footer)
+		out = &outgoing{What: "report", Header: h, List: marked, Footer: footer, N: len(fresh)}
 	} else if len(news) > 0 {
 		h := t["news_one"]
 		if len(news) > 1 {
 			h = fmt.Sprintf(t["news_many"], len(news))
 		}
-		parts = say(h, news, nil)
+		out = &outgoing{What: "news", Header: h, List: news, N: len(news)}
 	}
 	summaryLine := fmt.Sprintf("%d images, %d behind, %d new", len(items), len(ups), len(news))
 	if summary {
@@ -467,20 +454,27 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	}
 	log.Printf("%s", strings.SplitN(summaryLine, "\n", 2)[0])
 
-	if dry {
-		for _, p := range parts {
-			fmt.Println("----- message -----")
-			fmt.Println(p)
+	if out != nil {
+		switch {
+		case dry:
+			// what the environment's Mastodon account would post
+			m := &Mastodon{HTTP: hc, Base: c.mastoURL, Token: c.mastoToken, UA: ua}
+			for _, p := range compose(*out, mentionsOf(c.notifyTo), legacyLimit(ctx, c, m), c.reportURL, t) {
+				fmt.Println("----- message -----")
+				fmt.Println(p)
+			}
+		case o.deliver != nil:
+			if err := o.deliver(ctx, *out); err != nil {
+				return "", err
+			}
+		default:
+			if err := sendLegacy(ctx, c, hc, ua, *out, t); err != nil {
+				return "", err
+			}
 		}
-		return summaryLine, nil
 	}
-	if len(parts) > 0 {
-		if c.mastoURL == "" || c.mastoToken == "" || mentions == "" {
-			return "", fmt.Errorf("something to say but ATUALIZA_MASTODON_URL/TOKEN/NOTIFY_TO not set")
-		}
-		if err := m.Send(ctx, parts); err != nil {
-			return "", err
-		}
+	if dry {
+		return summaryLine, nil
 	}
 	// announced (in the news or in the report): don't repeat until upstream moves again
 	st.log(news, now)

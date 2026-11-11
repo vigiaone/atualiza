@@ -97,6 +97,12 @@ func (w *worker) runner() *jobs.Runner {
 			"test_credential": func(ctx context.Context, j *jobs.Job, _ jobs.Schedule) (string, bool) {
 				return w.testCredential(ctx, j.Payload)
 			},
+			"test_channel": func(ctx context.Context, j *jobs.Job, _ jobs.Schedule) (string, bool) {
+				return w.testChannel(ctx, j.Payload, j.CreatedBy)
+			},
+			"import_channels": func(ctx context.Context, j *jobs.Job, _ jobs.Schedule) (string, bool) {
+				return w.importChannels(ctx, j.CreatedBy)
+			},
 		},
 		Now:   w.now,
 		Tick:  workerTick,
@@ -118,12 +124,27 @@ func (w *worker) round(report bool) jobs.Handler {
 		ctx, cancel := context.WithTimeout(ctx, roundLimit)
 		defer cancel()
 		c := w.withCredentials(w.services())
-		res, err := run(ctx, c, w.st, roundOpts{forceReport: report, mute: sc.Muted(w.now())})
+		o := roundOpts{forceReport: report, mute: sc.Muted(w.now())}
+		what := "news"
+		if report {
+			what = "report"
+		}
+		held := ""
+		if chans, web := w.channels(what); web {
+			o.deliver = w.deliver(chans)
+			if !report && len(chans) == 0 {
+				// channels exist but none takes the news: hold them instead of marking them
+				// told to nobody
+				o.mute, held = true, "no channel is set to receive the news: held\n"
+			}
+		}
+		res, err := run(ctx, c, w.st, o)
 		if err != nil {
 			push(w.cfg, "down", err.Error())
+			w.failureNotice(ctx, err)
 			return err.Error(), false
 		}
-		return res, true
+		return held + res, true
 	}
 }
 

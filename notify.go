@@ -25,6 +25,8 @@ var texts = map[string]map[string]string{
 		"unreach":    "Could not check: %s",
 		"part":       "(%d/%d)",
 		"more":       "… and %d more. Full list: %s",
+		"failed":     "⚠️ atualiza: the round of %s failed: %s",
+		"test_msg":   "🔔 atualiza: test message for channel %q, asked for by %s. Nothing to do.",
 	},
 	"pt": {
 		"news_one":   "1 versão nova para atualizar:",
@@ -36,6 +38,8 @@ var texts = map[string]map[string]string{
 		"unreach":    "Não consegui olhar: %s",
 		"part":       "(%d/%d)",
 		"more":       "… e mais %d. Lista completa: %s",
+		"failed":     "⚠️ atualiza: a rodada de %s falhou: %s",
+		"test_msg":   "🔔 atualiza: mensagem de teste do canal %q, pedida por %s. Nada a fazer.",
 	},
 }
 
@@ -160,6 +164,48 @@ func messages(header string, ups []Update, footer []string, mentions string, lim
 		parts[i] = p
 	}
 	return parts
+}
+
+// outgoing is what a round has to say: the news, or the report.
+type outgoing struct {
+	What   string // news | report
+	Header string
+	List   []Update
+	Footer []string
+	N      int // new versions in it
+}
+
+// compose: the posts for an account with these mentions and post length. Past one post,
+// with a page to link to, the first lines and the link instead of a thread.
+func compose(o outgoing, mentions string, limit int, reportURL string, t map[string]string) []string {
+	parts := messages(o.Header, o.List, o.Footer, mentions, limit, t)
+	if len(parts) > 1 && reportURL != "" {
+		return short(o.Header, o.List, mentions, limit, reportURL, t)
+	}
+	return parts
+}
+
+// legacyLimit: the environment's account's post length (the instance's, at most
+// ATUALIZA_MAX_CHARS).
+func legacyLimit(ctx context.Context, c *config, m *Mastodon) int {
+	limit := 500
+	if c.mastoURL != "" {
+		limit = m.Limit(ctx)
+	}
+	if c.maxChars > 0 {
+		limit = min(limit, c.maxChars)
+	}
+	return limit
+}
+
+// sendLegacy posts through the environment's Mastodon account (no channel on the page).
+func sendLegacy(ctx context.Context, c *config, hc *http.Client, ua string, out outgoing, t map[string]string) error {
+	mentions := mentionsOf(c.notifyTo)
+	if c.mastoURL == "" || c.mastoToken == "" || mentions == "" {
+		return fmt.Errorf("something to say but ATUALIZA_MASTODON_URL/TOKEN/NOTIFY_TO not set")
+	}
+	m := &Mastodon{HTTP: hc, Base: c.mastoURL, Token: c.mastoToken, UA: ua}
+	return m.Send(ctx, compose(out, mentions, legacyLimit(ctx, c, m), c.reportURL, t))
 }
 
 // Mastodon sends direct messages from the bot account.
