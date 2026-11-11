@@ -85,6 +85,22 @@ func (s *Store) putJSON(q interface {
 	return err
 }
 
+// Meta reads a small value the worker reports to the page ("" when unset).
+func (s *Store) Meta(key string) (string, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetMeta writes one.
+func (s *Store) SetMeta(key, value string) error {
+	_, err := s.db.Exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
 // State is what was announced (empty before the first round).
 func (s *Store) State() (*State, error) {
 	st := &State{Notified: map[string]string{}}

@@ -5,10 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
 )
 
 // The worker replaces cron: it reads the schedule from the database (changed on the page),
@@ -24,7 +26,10 @@ const (
 type worker struct {
 	cfg *config
 	st  *Store
+	key *seal.Key // opens what the page sealed; nil = nothing can be saved there
 	now func() time.Time
+	// credClient checks credentials (tests point it at fakes); nil = public addresses only
+	credClient *http.Client
 }
 
 func runWorker(args []string) int {
@@ -48,6 +53,14 @@ func runWorker(args []string) int {
 		log.Printf("ATUALIZA_REPORT names a weekday: the worker's report is daily (change it on the Schedule page)")
 	}
 	w := &worker{cfg: c, st: st, now: time.Now}
+	if k := os.Getenv("ATUALIZA_WORKER_KEY"); k != "" {
+		if w.key, err = seal.ParsePrivate(k); err != nil {
+			fmt.Fprintln(os.Stderr, "ATUALIZA_WORKER_KEY:", err)
+			return 2
+		}
+	} else {
+		log.Printf("ATUALIZA_WORKER_KEY is not set: credentials and channels cannot be saved on the page")
+	}
 	if *once {
 		return w.tick(context.Background())
 	}
@@ -69,9 +82,20 @@ func (w *worker) runner() *jobs.Runner {
 		Daily:    "report",
 		Default:  defaultSchedule(w.cfg),
 		LastRun:  w.st.LastRound,
+		BeforeTick: func(time.Time) {
+			if w.key != nil {
+				if err := w.st.SetMeta("worker_pubkey", w.key.PublicHex()); err != nil {
+					log.Printf("worker key: %v", err)
+				}
+			}
+			w.withCredentials(w.services()) // report what is in use, for the page
+		},
 		Handlers: map[string]jobs.Handler{
 			"round":  w.round(false),
 			"report": w.round(true),
+			"test_credential": func(ctx context.Context, j *jobs.Job, _ jobs.Schedule) (string, bool) {
+				return w.testCredential(ctx, j.Payload)
+			},
 		},
 		Now:   w.now,
 		Tick:  workerTick,
@@ -92,11 +116,27 @@ func (w *worker) round(report bool) jobs.Handler {
 	return func(ctx context.Context, _ *jobs.Job, sc jobs.Schedule) (string, bool) {
 		ctx, cancel := context.WithTimeout(ctx, roundLimit)
 		defer cancel()
-		res, err := run(ctx, w.cfg, w.st, roundOpts{forceReport: report, mute: sc.Muted(w.now())})
+		c := w.withCredentials(w.services())
+		res, err := run(ctx, c, w.st, roundOpts{forceReport: report, mute: sc.Muted(w.now())})
 		if err != nil {
 			push(w.cfg, "down", err.Error())
 			return err.Error(), false
 		}
 		return res, true
 	}
+}
+
+// services: the credentials the page offers for this configuration: github, dockerhub
+// and a slot per GitLab/Forgejo host the rules and watch files name.
+func (w *worker) services() []string {
+	rules, _ := loadRules(w.cfg.rulesFile)
+	var watches []Watch
+	if w.cfg.watchFile != "" {
+		if f, err := os.Open(w.cfg.watchFile); err == nil {
+			watches, _ = parseWatch(f)
+			f.Close()
+		}
+	}
+	// the operator's files only: web monitors are looked up without host tokens
+	return credentialServices(rules, watches)
 }

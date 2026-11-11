@@ -35,6 +35,8 @@ type config struct {
 	cacheTTL   time.Duration
 	pushURL    string
 	ghToken    string
+	hubLogin   string            // "user:token", saved on the page
+	hostTokens map[string]string // gitlab@<host>, forgejo@<host>, saved on the page
 
 	k8sGitLab, k8sProject, k8sRef, k8sPath, k8sToken string
 
@@ -324,7 +326,8 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 
 	// 2. upstream, once per image:tag
 	// public addresses only: web monitors choose Forgejo/GitLab base URLs
-	up := &Upstream{HTTP: publicClient(60 * time.Second), GitHubToken: c.ghToken, UserAgent: ua, Hub: "https://hub.docker.com", GitHub: "https://api.github.com"}
+	up := &Upstream{HTTP: publicClient(60 * time.Second), GitHubToken: c.ghToken, HubLogin: c.hubLogin, HostTokens: c.hostTokens,
+		UserAgent: ua, Hub: "https://hub.docker.com", GitHub: "https://api.github.com"}
 	if upstreamBases != nil {
 		up.HTTP = hc // tests: fake upstreams on 127.0.0.1
 		upstreamBases(up)

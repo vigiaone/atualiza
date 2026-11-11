@@ -25,6 +25,7 @@ import (
 // (github, hub, gitea, gitlab).
 type Watch struct {
 	Name, Current, Kind, Target string
+	Web                         bool // added on the page (looked up without host tokens)
 }
 
 func parseWatch(rd io.Reader) ([]Watch, error) {
@@ -47,7 +48,7 @@ func parseWatch(rd io.Reader) ([]Watch, error) {
 		if len(f) != 4 {
 			return nil, fmt.Errorf("watch line %d: name current kind target", n)
 		}
-		w := Watch{f[0], f[1], f[2], f[3]}
+		w := Watch{Name: f[0], Current: f[1], Kind: f[2], Target: f[3]}
 		switch w.Kind {
 		case "github", "hub":
 		case "gitea", "gitlab":
@@ -121,7 +122,7 @@ func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (it
 			continue
 		}
 		items = append(items, Item{Source: "watch", Where: w.Name, Image: w.Name, Tag: cur,
-			watch: &Rule{Pattern: w.Name, Kind: w.Kind, Target: w.Target}})
+			watch: &Rule{Pattern: w.Name, Kind: w.Kind, Target: w.Target, Web: w.Web}})
 	}
 	return items, notes
 }
@@ -129,6 +130,9 @@ func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (it
 // checkWatch: versions of installed software often carry extras ("4.7.5+ours",
 // "8.2-1"): compare the plain version first, then by base version.
 func (u *Upstream) checkWatch(ctx context.Context, r Rule, cur string) Verdict {
+	if r.Web {
+		ctx = withoutHostTokens(ctx)
+	}
 	tags, err := u.Tags(ctx, r.Kind, r.Target)
 	if err != nil {
 		return Verdict{Status: StUnknown}

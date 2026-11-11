@@ -41,6 +41,9 @@ type Rule struct {
 	Kind    string // github | hub | gitea | gitlab | build | custom | latest-only | ignore
 	Target  string
 	Build   string // for kind build: the source kind (github, hub, gitea, gitlab)
+	// Web: added on the page, not by the operator: looked up without the saved host
+	// tokens, so a web monitor can't read what only the token sees (private projects).
+	Web bool
 }
 
 func (r Rule) match(name string) bool {
@@ -120,6 +123,9 @@ func where(rules []Rule, name string) Rule {
 	return Rule{Pattern: name, Kind: "hub", Target: hub}
 }
 
+// repoPathRE: owner/repo of a Forgejo/Gitea repository, put in an API path as is.
+var repoPathRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
 // Upstream fetches release tags, at most once per (kind, target) in a round.
 type Upstream struct {
 	HTTP        *http.Client
@@ -146,6 +152,32 @@ type Upstream struct {
 	hubJWT  string // after the login, for the round
 	hubErr  error
 	hubOnce sync.Once
+}
+
+type noTokensKey struct{}
+
+// withoutHostTokens marks lookups made for a web monitor.
+func withoutHostTokens(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noTokensKey{}, true)
+}
+
+// authFor is the Authorization a gitea/gitlab lookup carries ("" = none).
+func (u *Upstream) authFor(ctx context.Context, kind, target string) string {
+	if ctx.Value(noTokensKey{}) != nil {
+		return ""
+	}
+	base, _, _ := strings.Cut(target, "|")
+	switch kind {
+	case "gitlab":
+		if t := u.hostToken("gitlab", base); t != "" {
+			return "Bearer " + t
+		}
+	case "gitea":
+		if t := u.hostToken("forgejo", base); t != "" {
+			return "token " + t
+		}
+	}
+	return ""
 }
 
 // hostToken is the saved token for a service at base's host, if any.
@@ -244,6 +276,9 @@ func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error
 // and it ends up in a direct message (an "@" there would mention someone).
 func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, error) {
 	k := kind + " " + target
+	if u.authFor(ctx, kind, target) != "" {
+		k += " (with token)" // never shared with a lookup made without it
+	}
 	return u.once(k, func() ([]string, error) {
 		now := time.Now()
 		if u.now != nil {
@@ -295,6 +330,9 @@ func (u *Upstream) fetchTags(ctx context.Context, kind, target string) ([]string
 			return u.githubTags(ctx, target)
 		case "gitea":
 			base, repo, _ := strings.Cut(target, "|")
+			if !repoPathRE.MatchString(repo) || strings.Contains(repo, "..") {
+				return nil, fmt.Errorf("bad repository %q", repo)
+			}
 			return u.giteaTags(ctx, base, repo)
 		case "gitlab":
 			base, repo, _ := strings.Cut(target, "|")
@@ -384,11 +422,7 @@ func (u *Upstream) githubTags(ctx context.Context, repo string) ([]string, error
 
 func (u *Upstream) giteaTags(ctx context.Context, base, repo string) ([]string, error) {
 	var rs []release
-	auth := ""
-	if t := u.hostToken("forgejo", base); t != "" {
-		auth = "token " + t
-	}
-	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v1/repos/"+repo+"/releases?limit=30", auth, &rs); err != nil {
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v1/repos/"+repo+"/releases?limit=30", u.authFor(ctx, "gitea", base+"|"+repo), &rs); err != nil {
 		return nil, err
 	}
 	return stable(rs), nil
@@ -400,11 +434,7 @@ func (u *Upstream) gitlabTags(ctx context.Context, base, project string) ([]stri
 		Upcoming bool   `json:"upcoming_release"`
 	}
 	p := url.PathEscape(project)
-	auth := ""
-	if t := u.hostToken("gitlab", base); t != "" {
-		auth = "Bearer " + t
-	}
-	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v4/projects/"+p+"/releases?per_page=30", auth, &rs); err != nil {
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v4/projects/"+p+"/releases?per_page=30", u.authFor(ctx, "gitlab", base+"|"+project), &rs); err != nil {
 		return nil, err
 	}
 	var out []string
@@ -419,6 +449,9 @@ func (u *Upstream) gitlabTags(ctx context.Context, base, project string) ([]stri
 // Check one image: where its releases live, fetch them, classify.
 func (u *Upstream) Check(ctx context.Context, rules []Rule, name, cur string) Verdict {
 	r := where(rules, name)
+	if r.Web {
+		ctx = withoutHostTokens(ctx)
+	}
 	switch r.Kind {
 	case "custom":
 		return Verdict{Status: StCustom}

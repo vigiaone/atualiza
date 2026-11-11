@@ -237,9 +237,12 @@ func mergeMonitors(rules []Rule, watches []Watch, ms []Monitor) ([]Rule, []Watch
 		}
 		switch m.Type {
 		case "image":
-			rules = append(rules, m.rule())
+			r := m.rule()
+			r.Web = true
+			rules = append(rules, r)
 		case "project":
 			if w := m.watch(); !names[w.Name] {
+				w.Web = true
 				names[w.Name] = true
 				watches = append(watches, w)
 			}
