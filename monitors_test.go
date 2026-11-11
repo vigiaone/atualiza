@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -256,5 +257,13 @@ func TestRedactJSON(t *testing.T) {
 	got := redactJSON("pmg   json:https://pmg.example.org/api/v?token=SECRET#data.version   gitlab   https://gitlab.com|pmg/pmg")
 	if strings.Contains(got, "SECRET") || !strings.Contains(got, "json:https://pmg.example.org/…#data.version") {
 		t.Fatal(got)
+	}
+}
+
+func TestWatchNoteHidesURL(t *testing.T) {
+	ws := []Watch{{Name: "pmg", Current: "json:https://127.0.0.1:1/api?token=SECRET#v", Kind: "github", Target: "a/b"}}
+	_, notes := watchItems(context.Background(), ws, &http.Client{Timeout: 2 * time.Second}, "t")
+	if len(notes) != 1 || strings.Contains(notes[0], "SECRET") || strings.Contains(notes[0], "127.0.0.1:1/api") {
+		t.Fatalf("%q", notes)
 	}
 }

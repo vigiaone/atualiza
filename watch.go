@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -110,6 +112,11 @@ func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (it
 	for _, w := range ws {
 		cur, err := w.current(ctx, hc, ua)
 		if err != nil {
+			// never the URL: it may carry a token, and notes reach the report and the DMs
+			var ue *url.Error
+			if errors.As(err, &ue) {
+				err = ue.Err
+			}
 			notes = append(notes, "watch "+w.Name+": "+err.Error())
 			continue
 		}

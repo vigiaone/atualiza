@@ -3,6 +3,11 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.4.2 — 2026-11-10
+
+- When a JSON version address can't be read, the note in the report and the DM says why, not
+  the address (it may carry a token).
+
 ## 0.4.1 — 2026-11-10
 
 - Web monitors and upstream lookups: "public address" is now deny-by-default, also refusing the
