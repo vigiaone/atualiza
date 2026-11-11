@@ -254,9 +254,19 @@ func newWorld(t *testing.T) *fakeWorld {
 			rw.WriteHeader(401)
 			return
 		}
-		r.ParseForm()
+		form := url.Values{}
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") { // goweb's transport
+			var m map[string]string
+			json.NewDecoder(r.Body).Decode(&m)
+			for k, v := range m {
+				form.Set(k, v)
+			}
+		} else {
+			r.ParseForm()
+			form = r.PostForm
+		}
 		w.mu.Lock()
-		w.posts = append(w.posts, r.PostForm)
+		w.posts = append(w.posts, form)
 		n := len(w.posts)
 		w.mu.Unlock()
 		json.NewEncoder(rw).Encode(map[string]string{"id": fmt.Sprint(n)})
