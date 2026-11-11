@@ -62,21 +62,65 @@ or read on every round from a JSON endpoint, like `json:https://tube.example.org
 A Mastodon account marked as a bot, with a token of scope `write:statuses` only: it posts and
 nothing else (the post length limit comes from the public `/api/v2/instance`).
 
-### 2. The probe on each host
+### 2. The SSH probe on each host
+
+The probe is how atualiza sees what runs on a host that is not in Kubernetes: Docker
+containers on the host and, on a Proxmox VE node, inside its running LXC containers and VMs
+(with the guest agent). It is a short read-only script, not a service: nothing runs on the
+host until atualiza connects during a round, runs it, and reads its output.
+
+**What the host needs:** `bash`, `sudo`, `flock` and `sshd`, and the host reachable from where
+atualiza runs (its SSH port open to that machine only). One Proxmox node covers its guests:
+there is no need for SSH into each VM or container.
+
+**1. Make the bot's key** (once, on the machine atualiza runs on):
 
 ```sh
-install -m 0755 probe/atualiza-probe /usr/local/sbin/atualiza-probe
-# in root's ~/.ssh/authorized_keys, the bot's public key with the probe as its only command:
-command="/usr/local/sbin/atualiza-probe",restrict ssh-ed25519 AAAA... atualiza
+ssh-keygen -t ed25519 -N "" -C atualiza -f /etc/atualiza/id_ed25519
+cat /etc/atualiza/id_ed25519.pub     # the public key, for step 2
 ```
 
-The key can do nothing but run the probe, and the probe only reads: `docker ps` on the host and,
-on a Proxmox node, inside running containers (`pct exec`) and VMs with the guest agent
-(`qm guest exec`). It skips the guests when `/etc/pve` doesn't answer, and holds a lock so a
-probe stuck on a hung cluster filesystem can't pile up.
+**2. Install the probe on each host** (as root, from a copy of this repository's `probe/`):
 
-Record the host keys once (`ssh-keyscan -p PORT host >> known_hosts`, then check them): the bot
-refuses hosts it doesn't know and host keys that changed.
+```sh
+curl -fsSLO https://gitlab.gutocarvalho.net/open/bolha/atualiza/-/raw/main/probe/install.sh
+curl -fsSLO https://gitlab.gutocarvalho.net/open/bolha/atualiza/-/raw/main/probe/atualiza-probe
+less install.sh atualiza-probe       # read them: they run as root
+sudo sh install.sh 'ssh-ed25519 AAAA... atualiza'
+```
+
+It creates the user `atualiza` (no password), installs `/usr/local/sbin/atualiza-probe`, lets
+that user run that one script with sudo (`/etc/sudoers.d/atualiza`), and puts the key in its
+`authorized_keys` as `command="sudo -n /usr/local/sbin/atualiza-probe",restrict`: whatever the
+client asks, the host runs the probe and nothing else (no shell, no tunnels, no forwarding).
+It runs the probe once and prints two lines:
+
+```
+sierra   sierra.example.org:22   atualiza                     ← for the targets file
+[sierra.example.org]:22 ssh-ed25519 AAAA...                   ← for atualiza's known_hosts
+```
+
+**3. Tell atualiza:** add the first line to the targets file (`ATUALIZA_SSH_TARGETS`; change the
+address if atualiza reaches the host by another name) and the second to its known_hosts
+(`ATUALIZA_SSH_KNOWN_HOSTS`). Compare that key with the host's own (`ssh-keygen -lf
+/etc/ssh/ssh_host_ed25519_key.pub`), never take one from the network blindly: atualiza refuses
+hosts it doesn't know and keys that changed.
+
+**Check it** from the machine atualiza runs on:
+
+```sh
+ssh -i /etc/atualiza/id_ed25519 -p 22 atualiza@sierra.example.org     # prints the containers
+```
+
+Settings → Sources on the page lists the targets with how the last round went ("no access",
+"busy"...). To remove the probe from a host: `sudo sh install.sh --uninstall`, then take the
+host out of the targets file and known_hosts.
+
+If a host is not reachable from where atualiza runs (another network, behind NAT), run
+atualiza where it can reach it; a probe that sends its list to atualiza instead may come later.
+
+The probe skips the guests when `/etc/pve` doesn't answer, and holds a lock so a probe stuck on
+a hung cluster filesystem can't pile up.
 
 ### 3. Run it
 

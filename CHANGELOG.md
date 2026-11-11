@@ -3,6 +3,15 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.7.1 — 2026-11-11
+
+- **`probe/install.sh`**: installs the SSH probe on a host in one command (user `atualiza`
+  without password, the probe, one sudoers line, the key with the probe as its only command),
+  runs it once and prints the lines for the targets file and known_hosts; `--uninstall`
+  removes it all. Tried on Debian: the key runs only the probe, commands and tunnels are refused.
+- README: a section of its own on installing the SSH probe (what the host needs, the three
+  steps, how to check it, what to do when atualiza can't reach a host).
+
 ## 0.7.0 — 2026-11-11
 
 - **Where each item came from** is shown on the report: Git (Kubernetes manifests in a

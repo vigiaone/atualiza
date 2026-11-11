@@ -2,9 +2,10 @@
 # atualiza-probe — lists the containers running on this host and, on a Proxmox
 # node, inside its running LXC containers and VMs. Read-only.
 #
-# Install as /usr/local/sbin/atualiza-probe (root:root 0755) and put atualiza's
-# key in root's authorized_keys with this as the only command:
-#   command="/usr/local/sbin/atualiza-probe",restrict ssh-ed25519 AAAA... atualiza
+# Install with install.sh (next to this file): user "atualiza", this script as
+# /usr/local/sbin/atualiza-probe (root 0755), a sudoers line for it alone, and the
+# bot's key with this as its only command:
+#   command="sudo -n /usr/local/sbin/atualiza-probe",restrict ssh-ed25519 AAAA... atualiza
 #
 # Output: one line per container,
 #   guest|container|image|compose project|compose dir|service|status

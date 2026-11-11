@@ -10,6 +10,7 @@ gofmt -l .            # must print nothing
 go vet ./...
 go test -race ./...   # offline: every server is faked in the tests
 bash -n probe/atualiza-probe
+shellcheck -s sh probe/install.sh   # the installer runs as root on other people's hosts
 ```
 
 ## Rules
