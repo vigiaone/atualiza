@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -123,9 +124,15 @@ func where(rules []Rule, name string) Rule {
 type Upstream struct {
 	HTTP        *http.Client
 	GitHubToken string
-	UserAgent   string
-	Hub         string // Docker Hub API base (tests point it elsewhere)
-	GitHub      string // GitHub API base
+	// HubLogin "user:token": Docker Hub's API with an account (higher limits). Optional.
+	HubLogin string
+	// HostTokens: "gitlab@<host>" and "forgejo@<host>" -> token, sent only to that exact
+	// host (a web monitor may name any public base URL), always in Authorization, which Go
+	// drops when a redirect leaves the host.
+	HostTokens map[string]string
+	UserAgent  string
+	Hub        string // Docker Hub API base (tests point it elsewhere)
+	GitHub     string // GitHub API base
 
 	// TTL > 0: tags fetched less than TTL ago (Cached, kept between rounds in the
 	// data directory) are reused. Hourly rounds would otherwise hit Docker Hub's
@@ -134,8 +141,63 @@ type Upstream struct {
 	Cached map[string]CachedTags
 	now    func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]result
+	mu      sync.Mutex
+	cache   map[string]result
+	hubJWT  string // after the login, for the round
+	hubErr  error
+	hubOnce sync.Once
+}
+
+// hostToken is the saved token for a service at base's host, if any.
+func (u *Upstream) hostToken(service, base string) string {
+	p, err := url.Parse(base)
+	if err != nil || p.Scheme != "https" || u.HostTokens == nil {
+		return ""
+	}
+	return u.HostTokens[service+"@"+strings.ToLower(p.Host)]
+}
+
+// hubAuth logs in to Docker Hub once per round (when an account is saved).
+func (u *Upstream) hubAuth(ctx context.Context) string {
+	if u.HubLogin == "" {
+		return ""
+	}
+	u.hubOnce.Do(func() {
+		user, token, _ := strings.Cut(u.HubLogin, ":")
+		u.hubJWT, u.hubErr = hubLogin(ctx, u.HTTP, u.Hub, u.UserAgent, user, token)
+	})
+	if u.hubErr != nil {
+		return "" // anonymous, as without an account
+	}
+	return "Bearer " + u.hubJWT
+}
+
+// hubLogin exchanges a Docker Hub username and access token for a short-lived JWT.
+func hubLogin(ctx context.Context, hc *http.Client, base, ua, user, token string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"identifier": user, "secret": token})
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v2/auth/token", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", ua)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", errors.New("docker hub login: no answer")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("docker hub login: status %d", resp.StatusCode)
+	}
+	var d struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&d); err != nil || d.AccessToken == "" {
+		return "", errors.New("docker hub login: no token")
+	}
+	return d.AccessToken, nil
 }
 
 // CachedTags: one upstream's tags and when they were fetched.
@@ -281,7 +343,7 @@ func (u *Upstream) hubTags(ctx context.Context, repo string) ([]string, error) {
 				Name string `json:"name"`
 			} `json:"results"`
 		}
-		if err := u.getJSON(ctx, next, "", &d); err != nil {
+		if err := u.getJSON(ctx, next, u.hubAuth(ctx), &d); err != nil {
 			return nil, err
 		}
 		for _, r := range d.Results {
@@ -322,7 +384,11 @@ func (u *Upstream) githubTags(ctx context.Context, repo string) ([]string, error
 
 func (u *Upstream) giteaTags(ctx context.Context, base, repo string) ([]string, error) {
 	var rs []release
-	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v1/repos/"+repo+"/releases?limit=30", "", &rs); err != nil {
+	auth := ""
+	if t := u.hostToken("forgejo", base); t != "" {
+		auth = "token " + t
+	}
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v1/repos/"+repo+"/releases?limit=30", auth, &rs); err != nil {
 		return nil, err
 	}
 	return stable(rs), nil
@@ -334,7 +400,11 @@ func (u *Upstream) gitlabTags(ctx context.Context, base, project string) ([]stri
 		Upcoming bool   `json:"upcoming_release"`
 	}
 	p := url.PathEscape(project)
-	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v4/projects/"+p+"/releases?per_page=30", "", &rs); err != nil {
+	auth := ""
+	if t := u.hostToken("gitlab", base); t != "" {
+		auth = "Bearer " + t
+	}
+	if err := u.getJSON(ctx, strings.TrimRight(base, "/")+"/api/v4/projects/"+p+"/releases?per_page=30", auth, &rs); err != nil {
 		return nil, err
 	}
 	var out []string
