@@ -1,0 +1,25 @@
+visibility=direct reply_to=
+@guto
+
+2 new versions to update to:
+
+• nextcloud 31.0.8-apache → 32.0.1-apache (major, stateful)
+  k8s:nextcloud
+
+• ghcr.io/acme/site v1.2.0 → v1.2.1 (patch)
+  k8s:static
+---
+visibility=direct reply_to=
+@guto
+
+Report: 2 new since the last one, 2 images behind in all.
+
+🆕 nextcloud 31.0.8-apache → 32.0.1-apache (major, stateful)
+  k8s:nextcloud (1/2)
+---
+visibility=direct reply_to=2
+@guto
+
+🆕 ghcr.io/acme/site v1.2.0 → v1.2.1 (patch)
+  k8s:static (2/2)
+---
