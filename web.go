@@ -159,6 +159,7 @@ func (s *server) routes() http.Handler {
 	s.auth.Register(mux) // /login, /auth/callback, /logout (+ /account for local accounts)
 	s.monitorRoutes(mux)
 	s.settingsRoutes(mux)
+	s.credentialRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)

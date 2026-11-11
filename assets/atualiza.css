@@ -47,3 +47,12 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .runnow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0 0}
 .runnow form{display:inline}
 .res{font-family:var(--mono);font-size:.76rem;color:var(--text-dim);white-space:pre-wrap;max-width:60ch;overflow-wrap:anywhere}
+.purpose{max-width:42ch}
+.credact{min-width:280px}
+.credform{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.credform input{flex:1;padding:8px 10px;min-width:120px}
+.credform button{padding:8px 14px}
+form.inline{display:inline}
+button.link{all:unset;cursor:pointer;color:var(--accent-strong);text-decoration:underline;font-size:.84rem}
+button.link.danger{color:var(--danger)}
+button.link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

@@ -7,4 +7,4 @@
   </div>
 </header>{{end}}
 {{define "foot"}}<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{.T.part_of}} <a href="{{.SiteURL}}">{{.Site}}</a></footer>{{end}}
-{{define "subtabs"}}<nav class="subtabs"><a class="toggle" href="/settings"{{if eq .Sub ""}} aria-current="page"{{end}}>{{.T.tab_schedule}}</a></nav>{{end}}
+{{define "subtabs"}}<nav class="subtabs"><a class="toggle" href="/settings"{{if eq .Sub ""}} aria-current="page"{{end}}>{{.T.tab_schedule}}</a><a class="toggle" href="/settings/credentials"{{if eq .Sub "credentials"}} aria-current="page"{{end}}>{{.T.tab_credentials}}</a></nav>{{end}}

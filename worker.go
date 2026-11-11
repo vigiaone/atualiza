@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
@@ -128,15 +129,18 @@ func (w *worker) round(report bool) jobs.Handler {
 
 // services: the credentials the page offers for this configuration: github, dockerhub
 // and a slot per GitLab/Forgejo host the rules and watch files name.
-func (w *worker) services() []string {
-	rules, _ := loadRules(w.cfg.rulesFile)
+func (w *worker) services() []string { return servicesFromFiles(w.cfg.rulesFile, w.cfg.watchFile) }
+
+// servicesFromFiles: the operator's files only (web monitors are looked up without host
+// tokens). The page and the worker read the same files.
+func servicesFromFiles(rulesFile, watchFile string) []string {
+	rules, _ := loadRules(rulesFile)
 	var watches []Watch
-	if w.cfg.watchFile != "" {
-		if f, err := os.Open(w.cfg.watchFile); err == nil {
+	if watchFile != "" {
+		if f, err := os.Open(filepath.Clean(watchFile)); err == nil { // #nosec G304 -- operator's configuration
 			watches, _ = parseWatch(f)
 			f.Close()
 		}
 	}
-	// the operator's files only: web monitors are looked up without host tokens
 	return credentialServices(rules, watches)
 }
