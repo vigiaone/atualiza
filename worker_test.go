@@ -109,7 +109,7 @@ func TestImportFiles(t *testing.T) {
 	}
 	defer st.Close()
 	s, _ := st.State()
-	if s.Notified["nextcloud:31"] != "32" || s.LastReport != "2026-11-11" || !s.since(at.Add(-2*time.Hour))["nextcloud:31"] {
+	if s.Notified["nextcloud:31"] != "32" || s.LastReport != "2026-11-11" || !s.since(at.Add(-2 * time.Hour))["nextcloud:31"] {
 		t.Fatalf("state: %+v", s)
 	}
 	if last, _ := st.LastRound(); !last.Equal(at) {
