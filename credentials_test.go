@@ -165,3 +165,33 @@ func TestWebMonitorsGetNoHostTokens(t *testing.T) {
 		t.Fatal("a .. path was used")
 	}
 }
+
+// GitHub and Docker Hub credentials don't serve web monitors either, and a lookup made
+// with one is never reused for a web monitor.
+func TestWebMonitorsAnonymousEverywhere(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/auth/token" {
+			w.Write([]byte(`{"access_token":"JWT"}`))
+			return
+		}
+		got = append(got, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			w.Write([]byte(`[{"tag_name":"v1.0.0"}]`))
+			return
+		}
+		w.Write([]byte(`{"results":[{"name":"1.0.0"}]}`))
+	}))
+	defer srv.Close()
+	up := &Upstream{HTTP: srv.Client(), UserAgent: "t", GitHub: srv.URL, Hub: srv.URL, GitHubToken: "GH", HubLogin: "ana:HUB", TTL: time.Hour}
+	ctx := context.Background()
+	up.Tags(ctx, "github", "o/r")
+	up.Tags(ctx, "hub", "o/i")
+	web := withoutHostTokens(ctx)
+	up.Tags(web, "github", "o/r")
+	up.Tags(web, "hub", "o/i")
+	want := []string{"/repos/o/r/releases Bearer GH", "/v2/repositories/o/i/tags/ Bearer JWT", "/repos/o/r/releases ", "/v2/repositories/o/i/tags/ "}
+	if !slices.Equal(got, want) {
+		t.Fatalf("lookups:\n%q", got)
+	}
+}

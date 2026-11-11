@@ -156,18 +156,40 @@ type Upstream struct {
 
 type noTokensKey struct{}
 
+// usesCredential: whether a lookup would carry one (without logging in to find out).
+func (u *Upstream) usesCredential(ctx context.Context, kind, target string) bool {
+	if ctx.Value(noTokensKey{}) != nil {
+		return false
+	}
+	switch kind {
+	case "github":
+		return u.GitHubToken != ""
+	case "hub":
+		return u.HubLogin != ""
+	}
+	return u.authFor(ctx, kind, target) != ""
+}
+
 // withoutHostTokens marks lookups made for a web monitor.
 func withoutHostTokens(ctx context.Context) context.Context {
 	return context.WithValue(ctx, noTokensKey{}, true)
 }
 
-// authFor is the Authorization a gitea/gitlab lookup carries ("" = none).
+// authFor is the Authorization a lookup carries ("" = none). Lookups for web monitors
+// carry none: a credential may see more than the public (a fine-grained GitHub token,
+// a GitLab token on private projects), and a web monitor must not read that.
 func (u *Upstream) authFor(ctx context.Context, kind, target string) string {
 	if ctx.Value(noTokensKey{}) != nil {
 		return ""
 	}
 	base, _, _ := strings.Cut(target, "|")
 	switch kind {
+	case "github":
+		if u.GitHubToken != "" {
+			return "Bearer " + u.GitHubToken
+		}
+	case "hub":
+		return u.hubAuth(ctx)
 	case "gitlab":
 		if t := u.hostToken("gitlab", base); t != "" {
 			return "Bearer " + t
@@ -276,7 +298,7 @@ func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error
 // and it ends up in a direct message (an "@" there would mention someone).
 func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, error) {
 	k := kind + " " + target
-	if u.authFor(ctx, kind, target) != "" {
+	if u.usesCredential(ctx, kind, target) {
 		k += " (with token)" // never shared with a lookup made without it
 	}
 	return u.once(k, func() ([]string, error) {
@@ -381,7 +403,7 @@ func (u *Upstream) hubTags(ctx context.Context, repo string) ([]string, error) {
 				Name string `json:"name"`
 			} `json:"results"`
 		}
-		if err := u.getJSON(ctx, next, u.hubAuth(ctx), &d); err != nil {
+		if err := u.getJSON(ctx, next, u.authFor(ctx, "hub", repo), &d); err != nil {
 			return nil, err
 		}
 		for _, r := range d.Results {
@@ -409,12 +431,8 @@ func stable(rs []release) []string {
 }
 
 func (u *Upstream) githubTags(ctx context.Context, repo string) ([]string, error) {
-	auth := ""
-	if u.GitHubToken != "" {
-		auth = "Bearer " + u.GitHubToken
-	}
 	var rs []release
-	if err := u.getJSON(ctx, u.GitHub+"/repos/"+repo+"/releases?per_page=30", auth, &rs); err != nil {
+	if err := u.getJSON(ctx, u.GitHub+"/repos/"+repo+"/releases?per_page=30", u.authFor(ctx, "github", repo), &rs); err != nil {
 		return nil, err
 	}
 	return stable(rs), nil
