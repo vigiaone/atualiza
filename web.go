@@ -39,6 +39,8 @@ type webConfig struct {
 	dataDir, auditDir, lang   string
 	family                    string
 	site, siteURL             string // who runs it, in the kicker and footer (ATUALIZA_SITE, _SITE_URL)
+	rulesFile, watchFile      string // listed read-only on /monitors, when the page can read them
+	monitorsFile              string // monitors added on the web (ATUALIZA_MONITORS, default <audit dir>/monitors.json)
 	loc                       *time.Location
 	auth                      auth.Config // from ATUALIZA_AUTH and friends (open/gcn/goweb)
 }
@@ -49,12 +51,15 @@ func loadWebConfig() (webConfig, error) {
 		dataDir: env("ATUALIZA_DATA", "/data"),
 		// the page only reads the rounds' data (mount it read-only); the access log and the
 		// local accounts are what it writes, in a directory of its own
-		auditDir: env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
-		lang:     env("ATUALIZA_LANG", "en"),
-		family:   env("ATUALIZA_FAMILY", "bolha"),
-		site:     env("ATUALIZA_SITE", "bolha.io"),
-		siteURL:  env("ATUALIZA_SITE_URL", "https://bolha.io"),
+		auditDir:  env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
+		lang:      env("ATUALIZA_LANG", "en"),
+		family:    env("ATUALIZA_FAMILY", "bolha"),
+		site:      env("ATUALIZA_SITE", "bolha.io"),
+		siteURL:   env("ATUALIZA_SITE_URL", "https://bolha.io"),
+		rulesFile: env("ATUALIZA_RULES", ""),
+		watchFile: env("ATUALIZA_WATCH", ""),
 	}
+	c.monitorsFile = env("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
 	// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance)
 	getenv := func(k string) string {
 		if k == "ATUALIZA_INSTANCE" && os.Getenv(k) == "" {
@@ -100,6 +105,7 @@ func newServer(cfg webConfig) (*server, error) {
 			return map[string]string{"major": "danger", "minor": "warn", "patch": "ok", "pin": "ok"}[level]
 		},
 		"join": strings.Join,
+		"list": func(v ...string) []string { return v },
 	}).ParseFS(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -107,6 +113,9 @@ func newServer(cfg webConfig) (*server, error) {
 	s := &server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
 	if s.cfg.family == "" {
 		s.cfg.family = "bolha"
+	}
+	if s.cfg.monitorsFile == "" {
+		s.cfg.monitorsFile = filepath.Join(s.cfg.auditDir, "monitors.json")
 	}
 	if s.cfg.site == "" {
 		s.cfg.site, s.cfg.siteURL = "bolha.io", "https://bolha.io"
@@ -134,6 +143,7 @@ func (s *server) routes() http.Handler {
 	})
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", publicAssets(http.FileServerFS(must(fs.Sub(assetsFS, "assets"))))))
 	s.auth.Register(mux) // /login, /auth/callback, /logout (+ /account for local accounts)
+	s.monitorRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)
@@ -169,6 +179,7 @@ type pageView struct {
 	Site     string
 	SiteURL  string
 	AuthKind string        // mastodon, oidc, local: the sign-in page's button and note
+	Nav      string        // report, monitors: the current page in the header
 	At       bool          // the account is a fediverse handle (shown as @name)
 	Local    bool          // local account: link to /account
 	CSRF     template.HTML // for the sign-out form
@@ -232,7 +243,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, v)
 		return
 	}
-	v.Account, v.At, v.Local = u.Name, u.Provider == "mastodon", u.Provider == "local"
+	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "report"
 	v.CSRF = s.auth.CSRFInput(w, r)
 	v.All = r.URL.Query().Get("all") == "1"
 	rep, st, err := s.load()

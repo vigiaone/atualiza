@@ -10,3 +10,13 @@
 .who{display:flex;gap:10px;align-items:center;font-family:var(--mono);font-size:.74rem;color:var(--text-dim)}
 .who button{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);border:1px solid var(--border);border-radius:999px;padding:6px 12px;background:var(--surface);font-weight:400}
 @media (max-width:700px){.card th:nth-child(5),.card td:nth-child(5){display:none}}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:0 0 12px}
+.kv dt{color:var(--text-dim);font-size:.9rem}
+.kv dd{margin:0}
+fieldset.plain{border:0;padding:0;margin:0}
+fieldset.plain legend{padding:0;margin-bottom:4px}
+.rowact form{display:inline-block;margin:0 4px 4px 0}
+.rowact button{font-size:.8rem;padding:6px 12px}
+pre.mono{white-space:pre-wrap;word-break:break-all;margin:0}
+nav.who a{text-decoration:none;color:var(--text-dim)}
+nav.who a[aria-current]{color:var(--text);font-weight:700}

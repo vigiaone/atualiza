@@ -1,0 +1,252 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+)
+
+func TestMonitorValidate(t *testing.T) {
+	good := []Monitor{
+		{Type: "image", Pattern: "ghcr.io/goauthentik/server", Kind: "github", Target: "goauthentik/authentik"},
+		{Type: "image", Pattern: "lscr.io/linuxserver/*", Kind: "hub", Target: "linuxserver/{name}"},
+		{Type: "image", Pattern: "excalidraw/excalidraw", Kind: "latest-only"},
+		{Type: "image", Pattern: "registry.example/images/elk", Kind: "build", Build: "github", Target: "elk-zone/elk"},
+		{Type: "image", Pattern: "codeberg.org/forgejo/forgejo", Kind: "gitea", Target: "https://codeberg.org|forgejo/forgejo"},
+		{Type: "project", Name: "proxmox-ve", Current: "9.1.4", Kind: "github", Target: "proxmox/pve-manager"},
+		{Type: "project", Name: "pmg", Current: "json:https://pmg.example.org/api/version#data.version", Kind: "gitlab", Target: "https://gitlab.com|pmg/pmg"},
+	}
+	for _, m := range good {
+		if err := m.validate(); err != nil {
+			t.Errorf("%s: %v", m.Line(), err)
+		}
+	}
+	bad := map[string]Monitor{
+		"second field smuggled": {Type: "image", Pattern: "x github evil/repo", Kind: "hub", Target: "a/b"},
+		"comment smuggled":      {Type: "image", Pattern: "x#y", Kind: "hub", Target: "a/b"},
+		"newline in note":       {Type: "image", Pattern: "x", Kind: "hub", Target: "a/b", Note: "a\nb"},
+		"unknown kind":          {Type: "image", Pattern: "x", Kind: "shell", Target: "a/b"},
+		"custom from web":       {Type: "image", Pattern: "registry.example/*", Kind: "custom"},
+		"http base":             {Type: "image", Pattern: "x", Kind: "gitea", Target: "http://codeberg.org|a/b"},
+		"private base":          {Type: "image", Pattern: "x", Kind: "gitlab", Target: "https://10.0.0.5|a/b"},
+		"localhost json":        {Type: "project", Name: "p", Current: "json:https://localhost/v#x", Kind: "github", Target: "a/b"},
+		"loopback json":         {Type: "project", Name: "p", Current: "json:https://127.0.0.1/v#x", Kind: "github", Target: "a/b"},
+		"http json":             {Type: "project", Name: "p", Current: "json:http://example.org/v#x", Kind: "github", Target: "a/b"},
+		"bad version":           {Type: "project", Name: "p", Current: "<b>", Kind: "github", Target: "a/b"},
+		"comment name":          {Type: "project", Name: "#p", Current: "1.0", Kind: "github", Target: "a/b"},
+		"no type":               {Pattern: "x", Kind: "hub", Target: "a/b"},
+	}
+	for name, m := range bad {
+		if m.validate() == nil {
+			t.Errorf("%s accepted: %q", name, m.Line())
+		}
+	}
+}
+
+func TestUpstreamTarget(t *testing.T) {
+	for _, c := range []struct{ kind, in, want string }{
+		{"github", "https://github.com/goauthentik/authentik", "goauthentik/authentik"},
+		{"github", "goauthentik/authentik", "goauthentik/authentik"},
+		{"github", "https://github.com/a/b.git", "a/b"},
+		{"gitlab", "https://gitlab.com/gitlab-org/omnibus-gitlab/", "https://gitlab.com|gitlab-org/omnibus-gitlab"},
+		{"gitea", "https://codeberg.org/forgejo/forgejo", "https://codeberg.org|forgejo/forgejo"},
+		{"hub", "https://hub.docker.com/r/linuxserver/nginx", "linuxserver/nginx"},
+	} {
+		if got, err := upstreamTarget(c.kind, c.in); err != nil || got != c.want {
+			t.Errorf("%s %s: %q %v", c.kind, c.in, got, err)
+		}
+	}
+	for _, c := range [][2]string{{"github", "https://gitlab.com/a/b"}, {"gitea", "forgejo/forgejo"}, {"github", ""}} {
+		if _, err := upstreamTarget(c[0], c[1]); err == nil {
+			t.Errorf("%v accepted", c)
+		}
+	}
+}
+
+func TestPublicOnly(t *testing.T) {
+	for _, a := range []string{"127.0.0.1", "10.1.2.3", "192.168.99.38", "172.31.250.2", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "0.0.0.0"} {
+		if publicAddr(netip.MustParseAddr(a)) {
+			t.Errorf("%s counted as public", a)
+		}
+		if publicOnly("tcp", a+":443", nil) == nil && !strings.Contains(a, ":") {
+			t.Errorf("dial to %s allowed", a)
+		}
+	}
+	for _, a := range []string{"140.82.112.3", "2606:4700::1111"} {
+		if !publicAddr(netip.MustParseAddr(a)) {
+			t.Errorf("%s not public", a)
+		}
+	}
+}
+
+func TestMergeMonitors(t *testing.T) {
+	file, _ := parseRulesString("ghcr.io/x/app   github   file/app\n")
+	fileW := []Watch{{Name: "pve", Current: "9.0", Kind: "github", Target: "proxmox/pve-manager"}}
+	ms := []Monitor{
+		{Type: "image", Pattern: "ghcr.io/x/app", Kind: "github", Target: "web/app"},
+		{Type: "image", Pattern: "ghcr.io/y/other", Kind: "github", Target: "web/other"},
+		{Type: "image", Pattern: "ghcr.io/z/paused", Kind: "github", Target: "web/paused", Paused: true},
+		{Type: "project", Name: "pve", Current: "8.0", Kind: "github", Target: "web/pve"},
+		{Type: "project", Name: "pmg", Current: "8.2", Kind: "github", Target: "web/pmg"},
+	}
+	rules, ws := mergeMonitors(file, fileW, ms)
+	if where(rules, "ghcr.io/x/app").Target != "file/app" {
+		t.Error("the file rule must win")
+	}
+	if where(rules, "ghcr.io/y/other").Target != "web/other" {
+		t.Error("web rule missing")
+	}
+	if where(rules, "ghcr.io/z/paused").Target == "web/paused" {
+		t.Error("paused monitor in the round")
+	}
+	if len(ws) != 2 || ws[0].Target != "proxmox/pve-manager" || ws[1].Name != "pmg" {
+		t.Errorf("watches: %+v", ws)
+	}
+}
+
+// --- the page ---------------------------------------------------------------------------
+
+func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
+	dir := t.TempDir()
+	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now()})
+	writeJSON(filepath.Join(dir, "state.json"), State{})
+	os.WriteFile(filepath.Join(dir, "rules"), []byte("# comment\nghcr.io/techarohq/anubis   github   TecharoHQ/anubis\n"), 0o600)
+	for k, v := range map[string]string{
+		"ATUALIZA_AUTH": "local", "ATUALIZA_BASE_URL": "https://x.example", "ATUALIZA_SECRET": strings.Repeat("s", 32),
+		"ATUALIZA_AUTH_KEY": strings.Repeat("k", 32), "ATUALIZA_DATA": dir, "ATUALIZA_LANG": "en",
+		"ATUALIZA_RULES": filepath.Join(dir, "rules"),
+	} {
+		t.Setenv(k, v)
+	}
+	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][]string{{"vi", "viewer"}, {"ed", "editor"}} {
+		if err := auth.RunCLI(l.Store, []string{"add", a[0], a[1], "--password-stdin"}, strings.NewReader("a good long password\n"), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := loadWebConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	cfg.auth.BaseURL = ts.URL
+	s, err := newServer(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = s.routes()
+	return ts, dir, l
+}
+
+func signedIn(t *testing.T, ts *httptest.Server, name string) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Transport: ts.Client().Transport, Jar: jar}
+	post(t, c, ts.URL+"/login", url.Values{"name": {name}, "password": {"a good long password"}, "next": {"/"}})
+	return c
+}
+
+func post(t *testing.T, c *http.Client, u string, v url.Values) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, u, strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+func TestMonitorsPage(t *testing.T) {
+	ts, dir, _ := monitorsServer(t)
+	// a fake GitHub for the test button
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `[{"tag_name":"2026.10.4"},{"tag_name":"2026.10.2"},{"tag_name":"2026.12.0-rc1","prerelease":true}]`)
+	}))
+	defer gh.Close()
+	testUpstream = func(u *Upstream) { u.GitHub, u.HTTP = gh.URL, gh.Client() }
+	defer func() { testUpstream = nil }()
+
+	img := url.Values{"type": {"image"}, "pattern": {"ghcr.io/goauthentik/server"}, "kind": {"github"}, "target": {"https://github.com/goauthentik/authentik"}, "note": {"SSO"}}
+
+	vi := signedIn(t, ts, "vi")
+	code, body := get(t, vi, ts.URL+"/monitors")
+	if code != 200 || !strings.Contains(body, "TecharoHQ/anubis") || strings.Contains(body, `name="pattern"`) {
+		t.Fatalf("viewer page: %d", code)
+	}
+	if code, _ := post(t, vi, ts.URL+"/monitors", img); code != 403 {
+		t.Fatalf("viewer added a monitor: %d", code)
+	}
+
+	ed := signedIn(t, ts, "ed")
+	// test: asks upstream, saves nothing
+	img.Set("do", "test")
+	code, body = post(t, ed, ts.URL+"/monitors", img)
+	if code != 200 || !strings.Contains(body, "2026.10.4") || !strings.Contains(body, "ghcr.io/goauthentik/server   github   goauthentik/authentik") {
+		t.Fatalf("test: %d %s", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "monitors.json")); err == nil {
+		t.Fatal("the test saved something")
+	}
+	// save
+	img.Set("do", "save")
+	if code, body := post(t, ed, ts.URL+"/monitors", img); code != 200 || !strings.Contains(body, "Monitor added") {
+		t.Fatalf("save: %d", code)
+	}
+	ms, _ := loadMonitors(filepath.Join(dir, "monitors.json"))
+	if len(ms) != 1 || ms[0].Target != "goauthentik/authentik" || ms[0].Author != "ed" || ms[0].Note != "SSO" {
+		t.Fatalf("stored: %+v", ms)
+	}
+	if code, _ := post(t, ed, ts.URL+"/monitors", img); code != 409 {
+		t.Fatal("duplicate accepted")
+	}
+	// an invalid one is refused with the form kept
+	bad := url.Values{"type": {"project"}, "provider": {"gitlab"}, "repo": {"https://10.0.0.1/a/b"}, "name": {"x"}, "mode": {"fixed"}, "version": {"1.0"}, "do": {"save"}}
+	if code, body := post(t, ed, ts.URL+"/monitors", bad); code != 400 || !strings.Contains(body, "https://10.0.0.1/a/b") {
+		t.Fatalf("invalid: %d", code)
+	}
+	// pause, resume, remove
+	id := ms[0].ID
+	post(t, ed, ts.URL+"/monitors/"+id+"/pause", nil)
+	if ms, _ := loadMonitors(filepath.Join(dir, "monitors.json")); !ms[0].Paused {
+		t.Fatal("not paused")
+	}
+	post(t, ed, ts.URL+"/monitors/"+id+"/resume", nil)
+	if code, _ := post(t, vi, ts.URL+"/monitors/"+id+"/remove", nil); code != 403 {
+		t.Fatal("viewer removed")
+	}
+	post(t, ed, ts.URL+"/monitors/"+id+"/remove", nil)
+	if ms, _ := loadMonitors(filepath.Join(dir, "monitors.json")); len(ms) != 0 {
+		t.Fatal("not removed")
+	}
+	if code, _ := post(t, ed, ts.URL+"/monitors/nope/remove", nil); code != 404 {
+		t.Fatal("unknown id")
+	}
+	a, _ := os.ReadFile(filepath.Join(dir, "access.jsonl"))
+	for _, e := range []string{"monitor-add", "monitor-pause", "monitor-resume", "monitor-remove"} {
+		if !strings.Contains(string(a), e) {
+			t.Errorf("audit lacks %s", e)
+		}
+	}
+	// pt page
+	if _, body := get(t, ed, ts.URL+"/monitors?lang=pt"); !strings.Contains(body, "Novo monitor: imagem Docker") {
+		t.Error("pt page")
+	}
+}

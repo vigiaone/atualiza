@@ -3,6 +3,21 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.4.0 — 2026-11-10
+
+- New page **Monitors** (`/monitors`), in Portuguese and English: everyone signed in sees what
+  is watched; editors and administrators add a Docker image (which upstream it is compared
+  with) or a project on GitHub, GitLab or Forgejo (for software that isn't a container image,
+  with its running version typed in or read from a JSON address). **Test** asks upstream right
+  away and saves nothing; added monitors join the next hourly round, can be paused or removed,
+  and every change goes to the access log. The rules and watch files stay in charge: their
+  entries are listed read-only and win over a web monitor for the same image or name.
+- Web monitors are checked like a line of those files, and every address they choose (a
+  Forgejo/GitLab instance, a JSON version URL) must be https to a public host; the round only
+  connects to public addresses for upstream lookups.
+- `ATUALIZA_MONITORS`: where the web monitors are (the page's default is `monitors.json` in its
+  access-log directory; the rounds read it when set).
+
 ## 0.3.2 — 2026-11-10
 
 - With local accounts, administrators manage the accounts on a page of their own

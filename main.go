@@ -40,7 +40,8 @@ type config struct {
 
 	sshTargets, sshKey, sshKnownHosts string
 
-	watchFile string
+	watchFile    string
+	monitorsFile string // monitors added on the web page (optional)
 
 	mastoURL, mastoToken, notifyTo string
 
@@ -73,6 +74,7 @@ func loadConfig() (*config, error) {
 		sshKey:        env("ATUALIZA_SSH_KEY", ""),
 		sshKnownHosts: env("ATUALIZA_SSH_KNOWN_HOSTS", ""),
 		watchFile:     env("ATUALIZA_WATCH", ""),
+		monitorsFile:  env("ATUALIZA_MONITORS", ""),
 		mastoURL:      env("ATUALIZA_MASTODON_URL", ""),
 		mastoToken:    env("ATUALIZA_MASTODON_TOKEN", ""),
 		notifyTo:      env("ATUALIZA_NOTIFY_TO", ""),
@@ -215,6 +217,24 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	if err != nil {
 		return fmt.Errorf("rules: %w", err)
 	}
+	webMonitors, err := loadMonitors(c.monitorsFile)
+	if err != nil {
+		return fmt.Errorf("monitors: %w", err)
+	}
+	var fileWatches []Watch
+	if c.sources["watch"] {
+		f, err := os.Open(c.watchFile)
+		if err != nil {
+			return err
+		}
+		fileWatches, err = parseWatch(f)
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	rules, allWatches := mergeMonitors(rules, fileWatches, webMonitors)
+	webWatches := allWatches[len(fileWatches):]
 	statePath := filepath.Join(c.dataDir, "state.json")
 	st, err := loadState(statePath)
 	if err != nil {
@@ -256,19 +276,15 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 		items, notes = append(items, it...), append(notes, n...)
 	}
 	if c.sources["watch"] {
-		f, err := os.Open(c.watchFile)
-		if err != nil {
-			return err
-		}
-		ws, err := parseWatch(f)
-		f.Close()
-		if err != nil {
-			return err
-		}
-		it, n := watchItems(ctx, ws, hc, ua)
-		if len(it) == 0 && len(ws) > 0 {
+		it, n := watchItems(ctx, fileWatches, hc, ua)
+		if len(it) == 0 && len(fileWatches) > 0 {
 			failed++
 		}
+		items, notes = append(items, it...), append(notes, n...)
+	}
+	if len(webWatches) > 0 {
+		// added on the web: their version URLs only reach public addresses
+		it, n := webWatchItems(ctx, webWatches, ua)
 		items, notes = append(items, it...), append(notes, n...)
 	}
 	if failed == len(c.sources) {
@@ -284,8 +300,10 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	items = kept
 
 	// 2. upstream, once per image:tag
-	up := &Upstream{HTTP: hc, GitHubToken: c.ghToken, UserAgent: ua, Hub: "https://hub.docker.com", GitHub: "https://api.github.com"}
+	// public addresses only: web monitors choose Forgejo/GitLab base URLs
+	up := &Upstream{HTTP: publicClient(60 * time.Second), GitHubToken: c.ghToken, UserAgent: ua, Hub: "https://hub.docker.com", GitHub: "https://api.github.com"}
 	if upstreamBases != nil {
+		up.HTTP = hc // tests: fake upstreams on 127.0.0.1
 		upstreamBases(up)
 	}
 	cachePath := filepath.Join(c.dataDir, "upstream.json")
