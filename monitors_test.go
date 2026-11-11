@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -134,7 +135,7 @@ func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range [][]string{{"vi", "viewer"}, {"ed", "editor"}} {
+	for _, a := range [][]string{{"vi", "viewer"}, {"ed", "editor"}, {"ad", "admin"}} {
 		if err := auth.RunCLI(l.Store, []string{"add", a[0], a[1], "--password-stdin"}, strings.NewReader("a good long password\n"), io.Discard); err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +159,11 @@ func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
 func signedIn(t *testing.T, ts *httptest.Server, name string) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Transport: ts.Client().Transport, Jar: jar}
-	post(t, c, ts.URL+"/login", url.Values{"name": {name}, "password": {"a good long password"}, "next": {"/"}})
+	_, body := post(t, c, ts.URL+"/login", url.Values{"name": {name}, "password": {"a good long password"}, "next": {"/"}})
+	// administrators set up TOTP at the first sign-in, as a person would
+	if m := regexp.MustCompile(`class="mono">([A-Z2-7 ]+)<`).FindStringSubmatch(body); m != nil {
+		post(t, c, ts.URL+"/login/totp", url.Values{"code": {totp(t, strings.ReplaceAll(m[1], " ", ""), time.Now())}, "next": {"/"}})
+	}
 	return c
 }
 

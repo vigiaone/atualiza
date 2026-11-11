@@ -20,3 +20,30 @@ fieldset.plain legend{padding:0;margin-bottom:4px}
 pre.mono{white-space:pre-wrap;word-break:break-all;margin:0}
 nav.who a{text-decoration:none;color:var(--text-dim)}
 nav.who a[aria-current]{color:var(--text);font-weight:700}
+/* settings pages (as in cve-watch) */
+.stamp.warn i{background:var(--warn)}
+.banner{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);color:var(--text);font-size:.9rem;border:1px solid var(--accent)}
+.banner.ok{background:var(--surface-2);border-color:var(--ok)}
+.banner.warn{background:var(--surface-2);border-color:var(--warn)}
+.subtabs{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
+.toggle[aria-current]{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
+.form{padding:22px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 20px}
+.field label.l{display:block;font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin:0 0 6px}
+.field .hint{color:var(--text-faint);font-size:.82rem;margin-top:5px}
+.field.full{grid-column:1/-1}
+.field.sep{border-top:1px solid var(--border);padding-top:16px}
+.field select,.field input:not([type=checkbox]):not([type=radio]){width:100%;box-sizing:border-box}
+.form.readonly .field input:not([type=checkbox]):not([type=radio]){background:var(--surface-2);color:var(--text-dim);border-style:dashed}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-strong);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:.88rem}
+.seg input{accent-color:var(--accent)}
+.seg label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.checks{display:flex;flex-direction:column;gap:8px;font-size:.92rem}
+.checks input{accent-color:var(--accent);margin-right:8px}
+.pv{padding:10px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}
+.runnow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0 0}
+.runnow form{display:inline}
+.res{font-family:var(--mono);font-size:.76rem;color:var(--text-dim);white-space:pre-wrap;max-width:60ch;overflow-wrap:anywhere}

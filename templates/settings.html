@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+<title>atualiza · {{.T.nav_settings}}</title>
+<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/atualiza.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+{{template "top" .}}
+{{$T := .T}}{{$loc := .S.Loc}}{{$csrf := .CSRF}}
+<section class="hero">
+  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <h1>{{$T.set_title_a}} <em>{{$T.set_title_b}}</em></h1>
+  <p class="lede">{{$T.set_lede}}</p>
+  {{if .Alive}}<span class="stamp"><i></i>{{$T.set_worker_on}} · {{$T.set_next}} {{clock (index .Next 0) $loc}}</span>
+  {{else}}<span class="stamp warn"><i></i>{{if .LastSeen.IsZero}}{{$T.set_worker_never}}{{else}}{{$T.set_worker_off}} {{clock .LastSeen $loc}}{{end}}</span>{{end}}
+</section>
+
+{{template "subtabs" .}}
+
+{{if .Msg}}<div class="banner ok">{{index $T .Msg}}</div>{{end}}
+{{if .Err}}<div class="banner warn">{{index $T .Err}}</div>{{end}}
+{{if not .CanEdit}}<div class="banner">{{$T.set_ro}}</div>{{end}}
+{{if .Muted}}<div class="banner warn">{{$T.set_muted_until}} {{clock .S.MuteUntil $loc}}. {{$T.set_muted_note}}</div>{{end}}
+
+<div class="tiles">
+  <div class="tile hl"><div class="lab">{{$T.set_t_every}}</div><div class="val">{{.S.EveryHours}} h</div></div>
+  <div class="tile"><div class="lab">{{$T.set_t_next}}</div><div class="val">{{clock (index .Next 0) $loc}}</div></div>
+  <div class="tile"><div class="lab">{{$T.set_t_report}}</div><div class="val">{{if .S.Daily}}{{printf "%02d:00" .S.DailyHour}}{{else}}—{{end}}</div></div>
+  <div class="tile"><div class="lab">{{$T.set_t_worker}}</div><div class="val">{{if .Alive}}{{$T.set_ok}}{{else}}{{$T.set_down}}{{end}}</div></div>
+</div>
+
+<form class="card form{{if not .CanEdit}} readonly{{end}}" method="post" action="/settings/save">
+  {{if .CanEdit}}{{$csrf}}{{end}}
+  <fieldset{{if not .CanEdit}} disabled{{end}}>
+  <div class="grid">
+    <div class="field full">
+      <label class="l">{{$T.set_f_every}}</label>
+      <div class="seg">{{range .Every}}<label><input type="radio" name="every" value="{{.}}"{{if eq . $.S.EveryHours}} checked{{end}}> {{.}} h</label>{{end}}</div>
+      <div class="hint">{{$T.set_h_every}}</div>
+    </div>
+    <div class="field">
+      <label class="l" for="minute">{{$T.set_f_minute}}</label>
+      <select id="minute" name="minute">{{range .Minutes}}<option value="{{.}}"{{if eq . $.S.Minute}} selected{{end}}>:{{printf "%02d" .}}</option>{{end}}</select>
+      <div class="hint">{{$T.set_h_minute}}</div>
+    </div>
+    <div class="field">
+      <label class="l">{{$T.set_f_next}}</label>
+      <div class="pv mono">{{range $i, $t := .Next}}{{if $i}} · {{end}}{{clock $t $loc}}{{end}}</div>
+    </div>
+
+    <div class="field full sep">
+      <label class="l">{{$T.set_f_report}}</label>
+      <div class="checks"><label><input type="checkbox" name="report" value="1"{{if .S.Daily}} checked{{end}}> {{$T.set_report_on}}</label></div>
+      <div class="hint">{{$T.set_h_report}}</div>
+    </div>
+    <div class="field">
+      <label class="l" for="report_hour">{{$T.set_f_report_hour}}</label>
+      <select id="report_hour" name="report_hour">{{range .Hours}}<option value="{{.}}"{{if eq . $.S.DailyHour}} selected{{end}}>{{printf "%02d:00" .}}</option>{{end}}</select>
+    </div>
+    <div class="field">
+      <label class="l" for="tz">{{$T.set_f_tz}}</label>
+      <select id="tz" name="tz">{{range .TZs}}<option{{if eq . $.S.TZ}} selected{{end}}>{{.}}</option>{{end}}</select>
+    </div>
+
+    <div class="field full sep">
+      <label class="l">{{$T.set_f_mute}}</label>
+      <div class="seg">
+        {{if .Muted}}<label><input type="radio" name="mute" value="keep" checked> {{$T.set_mute_keep}} {{clock .S.MuteUntil $loc}}</label>{{end}}
+        <label><input type="radio" name="mute" value="none"{{if not .Muted}} checked{{end}}> {{$T.set_mute_none}}</label>
+        <label><input type="radio" name="mute" value="2h"> {{$T.set_mute_2h}}</label>
+        <label><input type="radio" name="mute" value="tomorrow"> {{$T.set_mute_tomorrow}} {{clock .Tomorrow08 $loc}}</label>
+      </div>
+      <div class="hint">{{$T.set_h_mute}}</div>
+    </div>
+  </div>
+  </fieldset>
+  {{if .CanEdit}}<div class="actions"><button type="submit">{{$T.set_save}}</button></div>{{end}}
+</form>
+
+{{if .CanRun}}
+<div class="runnow">
+  <form method="post" action="/settings/run">{{$csrf}}<input type="hidden" name="kind" value="round"><button type="submit" class="secondary">{{$T.set_run_round}}</button></form>
+  <form method="post" action="/settings/run">{{$csrf}}<input type="hidden" name="kind" value="report"><button type="submit" class="secondary">{{$T.set_run_report}}</button></form>
+  <span class="small">{{$T.set_run_note}}</span>
+</div>
+{{end}}
+
+<div class="cat"><h2>{{$T.set_jobs}}</h2><div class="rule"></div></div>
+<div class="card">
+{{if .Jobs}}
+<table>
+  <thead><tr><th>{{$T.set_col_when}}</th><th>{{$T.set_col_how}}</th><th>{{$T.col_status}}</th><th>{{$T.set_col_result}}</th></tr></thead>
+  <tbody>
+  {{range .Jobs}}
+    <tr>
+      <td class="v">{{if .FinishedAt.IsZero}}{{clock .RunAt $loc}}{{else}}{{clock .FinishedAt $loc}}{{end}}</td>
+      <td>{{if eq .Kind "report"}}<span class="pill info">{{$T.set_how_report}}</span>{{else if eq .Kind "round"}}<span class="pill">{{$T.set_how_round}}</span>{{else}}<span class="pill">{{.Kind}}</span>{{end}}{{if ne .CreatedBy "schedule"}} <span class="pill accent">{{$T.set_how_manual}}</span><br><span class="small">{{.CreatedBy}}</span>{{end}}</td>
+      <td>{{if eq .State "done"}}<span class="pill ok">{{$T.set_st_done}}</span>{{else if eq .State "failed"}}<span class="pill danger">{{$T.set_st_failed}}</span>{{else if eq .State "running"}}<span class="pill warn">{{$T.set_st_running}}</span>{{else}}<span class="pill">{{$T.set_st_queued}}</span>{{end}}</td>
+      <td class="res">{{.Result}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">{{$T.set_jobs_none}}</p>{{end}}
+</div>
+
+<div class="cat"><h2>{{$T.set_log}}</h2><div class="rule"></div></div>
+<div class="card">
+{{if .Log}}
+<table>
+  <thead><tr><th>{{$T.set_col_when}}</th><th>{{$T.set_col_who}}</th><th>{{$T.set_col_what}}</th></tr></thead>
+  <tbody>{{range .Log}}<tr><td class="v">{{clock .At $loc}}</td><td>{{.By}}</td><td class="mono">{{.Change}}</td></tr>{{end}}</tbody>
+</table>
+{{else}}<p class="empty">{{$T.set_log_none}}</p>{{end}}
+</div>
+
+{{template "foot" .}}
+</div>
+</body>
+</html>

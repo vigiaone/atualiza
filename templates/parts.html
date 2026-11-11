@@ -1,9 +1,10 @@
 {{define "top"}}<header class="top">
   <a class="brand" href="/"><span class="bubble"></span>atualiza</a>
   <div class="who">
-    {{if .Account}}<nav class="who"><a href="/"{{if eq .Nav "report"}} aria-current="page"{{end}}>{{.T.nav_report}}</a><a href="/monitors"{{if eq .Nav "monitors"}} aria-current="page"{{end}}>{{.T.nav_monitors}}</a></nav>{{end}}
+    {{if .Account}}<nav class="who"><a href="/"{{if eq .Nav "report"}} aria-current="page"{{end}}>{{.T.nav_report}}</a><a href="/monitors"{{if eq .Nav "monitors"}} aria-current="page"{{end}}>{{.T.nav_monitors}}</a><a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{.T.nav_settings}}</a></nav>{{end}}
     <span class="langsel" role="group" aria-label="{{.T.language}}"><a href="?lang=pt"{{if eq .Lang "pt"}} class="on" aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} class="on" aria-current="true"{{end}}>EN</a></span>
     {{if .Account}}<form method="post" action="/logout" class="who">{{.CSRF}}{{if .Local}}<a href="/account">{{.Account}}</a>{{else}}<span>{{if .At}}@{{end}}{{.Account}}</span>{{end}}<button>{{.T.logout}}</button></form>{{end}}
   </div>
 </header>{{end}}
 {{define "foot"}}<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{.T.part_of}} <a href="{{.SiteURL}}">{{.Site}}</a></footer>{{end}}
+{{define "subtabs"}}<nav class="subtabs"><a class="toggle" href="/settings"{{if eq .Sub ""}} aria-current="page"{{end}}>{{.T.tab_schedule}}</a></nav>{{end}}

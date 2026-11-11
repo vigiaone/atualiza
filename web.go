@@ -107,7 +107,9 @@ func newServer(cfg webConfig) (*server, error) {
 			return map[string]string{"major": "danger", "minor": "warn", "patch": "ok", "pin": "ok"}[level]
 		},
 		"join": strings.Join,
-		"list": func(v ...string) []string { return v },
+		// clock: a time where the schedule counts hours
+		"clock": func(t time.Time, loc *time.Location) string { return t.In(loc).Format("2006-01-02 15:04") },
+		"list":  func(v ...string) []string { return v },
 	}).ParseFS(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -156,6 +158,7 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", publicAssets(http.FileServerFS(must(fs.Sub(assetsFS, "assets"))))))
 	s.auth.Register(mux) // /login, /auth/callback, /logout (+ /account for local accounts)
 	s.monitorRoutes(mux)
+	s.settingsRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)
@@ -191,7 +194,8 @@ type pageView struct {
 	Site     string
 	SiteURL  string
 	AuthKind string        // mastodon, oidc, local: the sign-in page's button and note
-	Nav      string        // report, monitors: the current page in the header
+	Nav      string        // report, monitors, settings: the current page in the header
+	Sub      string        // settings: "" (schedule), credentials, notifications
 	At       bool          // the account is a fediverse handle (shown as @name)
 	Local    bool          // local account: link to /account
 	CSRF     template.HTML // for the sign-out form
