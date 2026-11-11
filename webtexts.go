@@ -174,6 +174,10 @@ var webText = map[string]map[string]string{
 		"done_saved":        "Schedule saved. The worker uses it from its next tick.",
 		"done_queued":       "Queued. The worker picks it up within 30 seconds.",
 		"done_already":      "That one is already queued.",
+		"mon_view_title":    "Monitor from the file",
+		"mon_view_note":     "This monitor is in the rules or watch file (in git): shown here as the form would make it, read-only. To change it, edit the file.",
+		"mon_use_model":     "Use as a model",
+		"mon_model_note":    "Filled from a file monitor: change what you need, test and save it as a web monitor.",
 	},
 	"pt": {
 		"lede":              "O que roda nos nossos servidores e já tem versão estável mais nova. Só para a equipe.",
@@ -348,6 +352,10 @@ var webText = map[string]map[string]string{
 		"done_saved":        "Agenda salva. O worker usa a partir do próximo tick.",
 		"done_queued":       "Na fila. O worker pega em até 30 segundos.",
 		"done_already":      "Esse já está na fila.",
+		"mon_view_title":    "Monitor do arquivo",
+		"mon_view_note":     "Este monitor está no arquivo de regras ou de watch (no git): aparece aqui como o formulário o faria, só leitura. Para mudar, edite o arquivo.",
+		"mon_use_model":     "Usar como modelo",
+		"mon_model_note":    "Preenchido a partir de um monitor do arquivo: mude o que precisar, teste e salve como monitor web.",
 	},
 }
 

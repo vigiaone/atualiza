@@ -283,3 +283,56 @@ func dbMonitors(t *testing.T, dir string) ([]Monitor, error) {
 	defer st.Close()
 	return st.Monitors()
 }
+
+// A file monitor opens in the form, read-only; editors can use it as a model.
+func TestFileMonitorView(t *testing.T) {
+	ts, _, _ := monitorsServer(t)
+	vi, ed := signedIn(t, ts, "vi"), signedIn(t, ts, "ed")
+	code, body := get(t, vi, ts.URL+"/monitors?view=0")
+	if code != 200 || !strings.Contains(body, `value="ghcr.io/techarohq/anubis"`) || !strings.Contains(body, `value="TecharoHQ/anubis"`) ||
+		!strings.Contains(body, "fieldset class=\"plain\" disabled") || strings.Contains(body, "Use as a model") {
+		t.Fatalf("viewer view: %d\n%s", code, body)
+	}
+	if _, body := get(t, ed, ts.URL+"/monitors?view=0"); !strings.Contains(body, "view=0&amp;model=1") {
+		t.Fatal("editor: no model link")
+	}
+	code, body = get(t, ed, ts.URL+"/monitors?view=0&model=1")
+	if code != 200 || !strings.Contains(body, `value="ghcr.io/techarohq/anubis"`) || strings.Contains(body, "fieldset class=\"plain\" disabled") || !strings.Contains(body, "Filled from a file monitor") {
+		t.Fatalf("model: %d", code)
+	}
+	if code, _ := get(t, vi, ts.URL+"/monitors?view=9"); code != 404 {
+		t.Fatalf("missing file monitor: %d", code)
+	}
+}
+
+func TestLineForm(t *testing.T) {
+	for _, c := range []struct {
+		line, typ string
+		want      monitorForm
+	}{
+		{"codeberg.org/forgejo/forgejo   gitea   https://codeberg.org|forgejo/forgejo", "image",
+			monitorForm{Type: "image", Pattern: "codeberg.org/forgejo/forgejo", Kind: "gitea", Target: "https://codeberg.org/forgejo/forgejo", Mode: "fixed", Provider: "github"}},
+		{"registry.x/images/elk   build   github   elk-zone/elk", "image",
+			monitorForm{Type: "image", Pattern: "registry.x/images/elk", Kind: "build", Build: "github", Target: "elk-zone/elk", Mode: "fixed", Provider: "github"}},
+		{"peertube   json:https://tube.example/api/v1/config#serverVersion   github   Chocobozzz/PeerTube", "project",
+			monitorForm{Type: "project", Name: "peertube", Provider: "github", Repo: "Chocobozzz/PeerTube", Mode: "json", JSONURL: "https://tube.example/api/v1/config", JSONField: "serverVersion", Kind: "github"}},
+		{"pmg   8.2.1   gitlab   https://git.example|pmg/pmg", "project",
+			monitorForm{Type: "project", Name: "pmg", Provider: "gitlab", Repo: "https://git.example/pmg/pmg", Mode: "fixed", Version: "8.2.1", Kind: "github"}},
+	} {
+		got, ok := lineForm(c.line, c.typ)
+		if !ok || got != c.want {
+			t.Errorf("%s:\n got %+v\nwant %+v", c.line, got, c.want)
+		}
+		// and the form makes the same line again
+		if c.want.Kind != "custom" {
+			v := url.Values{"type": {got.Type}, "pattern": {got.Pattern}, "kind": {got.Kind}, "build": {got.Build}, "target": {got.Target},
+				"name": {got.Name}, "provider": {got.Provider}, "repo": {got.Repo}, "mode": {got.Mode}, "version": {got.Version}, "json_url": {got.JSONURL}, "json_field": {got.JSONField}}
+			r, _ := http.NewRequest(http.MethodPost, "/", strings.NewReader(v.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			m, _, err := formMonitor(r)
+			if err != nil || m.Line() != strings.Join(strings.Fields(c.line), "   ") {
+				t.Errorf("round trip %q: %q %v", c.line, m.Line(), err)
+			}
+		}
+	}
+}

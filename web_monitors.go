@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,13 +22,18 @@ import (
 
 type monitorRow struct {
 	Monitor
-	Line   string
-	Origin string // file | web
+	Line    string
+	Origin  string // file | web
+	FileIdx int    // file rows: their number, for /monitors?view=N
 }
 
 // monitorForm keeps what was typed, to show it again after a test or an error.
 type monitorForm struct {
 	Type, Pattern, Kind, Build, Target, Name, Provider, Repo, Mode, Version, JSONURL, JSONField, Note string
+
+	viewing bool // GET ?view=N: show file monitor N
+	viewIdx int
+	model   bool // ...in the editable form, as a model
 }
 
 type testResult struct {
@@ -45,6 +51,12 @@ type monitorsView struct {
 	Line   string // the line the form makes, after a test
 	Msg    string
 	Err    string
+	// View: a file monitor shown in the form, read-only (?view=N); ViewIdx is N.
+	// "Use as a model" (?view=N&model=1) shows it in the editable form instead.
+	View    bool
+	ViewIdx int
+	Model   bool
+	Kinds   []string // the image form's "compare with" options
 }
 
 func (s *server) monitorRoutes(mux *http.ServeMux) {
@@ -53,7 +65,16 @@ func (s *server) monitorRoutes(mux *http.ServeMux) {
 		if d := r.URL.Query().Get("done"); d == "added" || d == "paused" || d == "resumed" || d == "removed" {
 			msg = "mon_m_" + d
 		}
-		s.renderMonitors(w, r, http.StatusOK, monitorForm{Type: "image", Kind: "github", Mode: "fixed", Provider: "github"}, nil, "", msg, "")
+		f := monitorForm{Type: "image", Kind: "github", Mode: "fixed", Provider: "github"}
+		if q := r.URL.Query().Get("view"); q != "" {
+			n, err := strconv.Atoi(q)
+			if err != nil || n < 0 {
+				http.NotFound(w, r)
+				return
+			}
+			f.viewing, f.viewIdx, f.model = true, n, r.URL.Query().Get("model") == "1"
+		}
+		s.renderMonitors(w, r, http.StatusOK, f, nil, "", msg, "")
 	})))
 	mux.Handle("POST /monitors", s.auth.Require(auth.Editor, s.auth.CSRF(http.HandlerFunc(s.handleMonitorPost))))
 	mux.Handle("POST /monitors/{id}/{action}", s.auth.Require(auth.Editor, s.auth.CSRF(http.HandlerFunc(s.handleMonitorAction))))
@@ -61,9 +82,11 @@ func (s *server) monitorRoutes(mux *http.ServeMux) {
 
 func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status int, f monitorForm, t *testResult, line, msg, errKey string) {
 	u, _ := s.auth.User(r)
-	v := monitorsView{pageView: s.view(w, r), Editor: u.Level >= auth.Editor, Form: f, Test: t, Line: line, Msg: msg, Err: errKey}
+	v := monitorsView{pageView: s.view(w, r), Editor: u.Level >= auth.Editor, Form: f, Test: t, Line: line, Msg: msg, Err: errKey,
+		Kinds: []string{"github", "hub", "gitea", "gitlab", "build", "latest-only", "ignore"}}
 	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "monitors"
 	v.CSRF = s.auth.CSRFInput(w, r)
+	fileN := 0
 	for _, ff := range []struct{ path, kind string }{{s.cfg.rulesFile, "image"}, {s.cfg.watchFile, "project"}} {
 		if ff.path == "" {
 			continue
@@ -76,7 +99,8 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 		for _, l := range strings.Split(string(b), "\n") {
 			if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
 				l, _, _ = strings.Cut(l, " #")
-				v.Rows = append(v.Rows, monitorRow{Monitor: Monitor{Type: ff.kind}, Line: strings.Join(strings.Fields(l), "   "), Origin: "file"})
+				v.Rows = append(v.Rows, monitorRow{Monitor: Monitor{Type: ff.kind}, Line: strings.Join(strings.Fields(l), "   "), Origin: "file", FileIdx: fileN})
+				fileN++
 			}
 		}
 	}
@@ -86,6 +110,31 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	}
 	for _, m := range ms {
 		v.Rows = append(v.Rows, monitorRow{Monitor: m, Line: m.Line(), Origin: "web"})
+	}
+	if f.viewing {
+		found := false
+		for _, row := range v.Rows {
+			if row.Origin == "file" && row.FileIdx == f.viewIdx {
+				lf, ok := lineForm(row.Line, row.Type)
+				if !ok {
+					break
+				}
+				found = true
+				if !v.Editor { // the JSON address may carry a token: viewers see the host
+					lf.JSONURL = redactURL(lf.JSONURL)
+				}
+				v.Form, v.ViewIdx = lf, f.viewIdx
+				v.Model = f.model && v.Editor
+				v.View = !v.Model
+				if v.View && lf.Kind == "custom" {
+					v.Kinds = append(v.Kinds, "custom")
+				}
+			}
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
 	}
 	if !v.Editor {
 		// a JSON version address may carry a token in its path or query: viewers see the host
@@ -334,4 +383,52 @@ func redactJSON(line string) string {
 		}
 	}
 	return strings.Join(f, "   ")
+}
+
+// lineForm turns a line of the rules or watch file into the form that would make it.
+func lineForm(line, typ string) (monitorForm, bool) {
+	// base|owner/repo (gitea, gitlab) is pasted as a repository URL in the form
+	asURL := func(kind, target string) string {
+		if base, repo, ok := strings.Cut(target, "|"); ok && (kind == "gitea" || kind == "gitlab") {
+			return strings.TrimRight(base, "/") + "/" + repo
+		}
+		return target
+	}
+	switch typ {
+	case "image":
+		rs, err := parseRulesString(line)
+		if err != nil || len(rs) != 1 {
+			return monitorForm{}, false
+		}
+		r := rs[0]
+		src := r.Kind
+		if r.Kind == "build" {
+			src = r.Build
+		}
+		return monitorForm{Type: "image", Pattern: r.Pattern, Kind: r.Kind, Build: r.Build, Target: asURL(src, r.Target), Mode: "fixed", Provider: "github"}, true
+	case "project":
+		ws, err := parseWatch(strings.NewReader(line))
+		if err != nil || len(ws) != 1 {
+			return monitorForm{}, false
+		}
+		w := ws[0]
+		f := monitorForm{Type: "project", Name: w.Name, Provider: w.Kind, Repo: asURL(w.Kind, w.Target), Mode: "fixed", Version: w.Current, Kind: "github"}
+		if spec, ok := strings.CutPrefix(w.Current, "json:"); ok {
+			f.Mode, f.Version = "json", ""
+			f.JSONURL, f.JSONField, _ = strings.Cut(spec, "#")
+		}
+		return f, true
+	}
+	return monitorForm{}, false
+}
+
+// redactURL keeps the scheme and host of an address.
+func redactURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if p, err := url.Parse(raw); err == nil && p.Host != "" {
+		return p.Scheme + "://" + p.Host + "/…"
+	}
+	return "…"
 }

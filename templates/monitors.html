@@ -21,7 +21,13 @@
 {{if .Msg}}<p><span class="pill ok">{{index .T .Msg}}</span></p>{{end}}
 {{if .Err}}<p><span class="pill danger">{{index .T .Err}}</span></p>{{end}}
 
-{{if .Editor}}
+{{if .View}}
+<div class="cat"><h2>{{.T.mon_view_title}}</h2><div class="rule"></div></div>
+<div class="banner">{{.T.mon_view_note}}</div>
+{{if eq .Form.Type "image"}}{{template "imageform" .}}{{else}}{{template "projectform" .}}{{end}}
+<div class="bar">{{if .Editor}}<a class="btn" href="/monitors?view={{.ViewIdx}}&amp;model=1">{{.T.mon_use_model}}</a>{{end}}<a class="toggle" href="/monitors">{{.T.back}}</a></div>
+{{else if .Editor}}
+{{if .Model}}<div class="banner">{{.T.mon_model_note}}</div>{{end}}
 {{if .Test}}
 <div class="cat"><h2>{{.T.mon_test_title}}</h2><div class="rule"></div></div>
 <div class="card prose">
@@ -42,44 +48,10 @@
 {{end}}
 
 <div class="cat"><h2>{{.T.mon_new_image}}</h2><div class="rule"></div></div>
-<form class="card prose" method="post" action="/monitors">
-  {{.CSRF}}<input type="hidden" name="type" value="image">
-  <p><label for="i-pattern">{{.T.mon_pattern}}</label><br><input id="i-pattern" name="pattern" class="mono" value="{{if eq .Form.Type "image"}}{{.Form.Pattern}}{{end}}" placeholder="ghcr.io/goauthentik/server" required maxlength="300"></p>
-  <p class="small">{{.T.mon_pattern_hint}}</p>
-  <p><label for="i-kind">{{.T.mon_compare}}</label><br>
-  <select id="i-kind" name="kind">
-    {{range $k := list "github" "hub" "gitea" "gitlab" "build" "latest-only" "ignore"}}<option value="{{$k}}"{{if and (eq $.Form.Type "image") (eq $.Form.Kind $k)}} selected{{end}}>{{index $.T (printf "mon_k_%s" $k)}}</option>{{end}}
-  </select></p>
-  <p><label for="i-build">{{.T.mon_build}}</label><br>
-  <select id="i-build" name="build">
-    {{range $k := list "github" "hub" "gitea" "gitlab"}}<option value="{{$k}}"{{if eq $.Form.Build $k}} selected{{end}}>{{index $.T (printf "mon_k_%s" $k)}}</option>{{end}}
-  </select></p>
-  <p><label for="i-target">{{.T.mon_target}}</label><br><input id="i-target" name="target" class="mono" value="{{if eq .Form.Type "image"}}{{.Form.Target}}{{end}}" placeholder="goauthentik/authentik" maxlength="300"></p>
-  <p class="small">{{.T.mon_target_hint}}</p>
-  <p><label for="i-note">{{.T.mon_note}}</label><br><input id="i-note" name="note" value="{{if eq .Form.Type "image"}}{{.Form.Note}}{{end}}" maxlength="200"></p>
-  <p><button name="do" value="test" class="secondary">{{.T.mon_test}}</button> <button name="do" value="save">{{.T.mon_save}}</button></p>
-</form>
+{{template "imageform" .}}
 
 <div class="cat"><h2>{{.T.mon_new_project}}</h2><div class="rule"></div></div>
-<form class="card prose" method="post" action="/monitors">
-  {{.CSRF}}<input type="hidden" name="type" value="project">
-  <p><label for="p-provider">{{.T.mon_provider}}</label><br>
-  <select id="p-provider" name="provider">
-    {{range $k := list "github" "gitlab" "gitea"}}<option value="{{$k}}"{{if and (eq $.Form.Type "project") (eq $.Form.Provider $k)}} selected{{end}}>{{index $.T (printf "mon_p_%s" $k)}}</option>{{end}}
-  </select></p>
-  <p><label for="p-repo">{{.T.mon_repo}}</label><br><input id="p-repo" name="repo" class="mono" value="{{.Form.Repo}}" placeholder="https://github.com/proxmox/pve-manager" required maxlength="300"></p>
-  <p class="small">{{.T.mon_repo_hint}}</p>
-  <p><label for="p-name">{{.T.mon_name}}</label><br><input id="p-name" name="name" class="mono" value="{{.Form.Name}}" placeholder="proxmox-ve" required maxlength="80"></p>
-  <fieldset class="plain">
-    <legend>{{.T.mon_current}}</legend>
-    <p><label><input type="radio" name="mode" value="fixed"{{if ne .Form.Mode "json"}} checked{{end}}> {{.T.mon_mode_fixed}}</label> <input name="version" class="mono" value="{{.Form.Version}}" placeholder="9.1.4" maxlength="128" aria-label="{{.T.mon_mode_fixed}}"></p>
-    <p><label><input type="radio" name="mode" value="json"{{if eq .Form.Mode "json"}} checked{{end}}> {{.T.mon_mode_json}}</label></p>
-    <p><input name="json_url" class="mono" value="{{.Form.JSONURL}}" placeholder="https://host/api/version" maxlength="250" aria-label="URL"> <input name="json_field" class="mono" value="{{.Form.JSONField}}" placeholder="data.version" maxlength="60" aria-label="{{.T.mon_json_field}}"></p>
-    <p class="small">{{.T.mon_mode_hint}}</p>
-  </fieldset>
-  <p><label for="p-note">{{.T.mon_note}}</label><br><input id="p-note" name="note" value="{{if eq .Form.Type "project"}}{{.Form.Note}}{{end}}" maxlength="200"></p>
-  <p><button name="do" value="test" class="secondary">{{.T.mon_test}}</button> <button name="do" value="save">{{.T.mon_save}}</button></p>
-</form>
+{{template "projectform" .}}
 {{else}}
 <div class="card prose"><p>{{.T.mon_viewer_note}}</p></div>
 {{end}}
@@ -92,7 +64,7 @@
   <tbody>
   {{range .Rows}}
   <tr>
-    <td><span class="mono">{{.Line}}</span>{{if .Note}}<br><span class="small">{{.Note}}</span>{{end}}{{if .Paused}} <span class="pill warn">{{$.T.mon_paused}}</span>{{end}}</td>
+    <td>{{if eq .Origin "file"}}<a class="mono" href="/monitors?view={{.FileIdx}}">{{.Line}}</a>{{else}}<span class="mono">{{.Line}}</span>{{end}}{{if .Note}}<br><span class="small">{{.Note}}</span>{{end}}{{if .Paused}} <span class="pill warn">{{$.T.mon_paused}}</span>{{end}}</td>
     <td><span class="pill">{{index $.T (printf "mon_t_%s" .Type)}}</span></td>
     <td>{{if eq .Origin "web"}}<span class="pill accent">web</span><br><span class="small">{{.Author}} · {{.Created.Format "2006-01-02"}}</span>{{else}}<span class="pill info">{{$.T.mon_file}}</span>{{end}}</td>
     <td class="rowact">{{if and $.Editor (eq .Origin "web")}}
@@ -118,3 +90,44 @@
 </div>
 </body>
 </html>
+
+{{define "imageform"}}<form class="card prose" method="post" action="/monitors">
+  {{.CSRF}}<input type="hidden" name="type" value="image">
+  <fieldset class="plain"{{if .View}} disabled{{end}}>
+  <p><label for="i-pattern">{{.T.mon_pattern}}</label><br><input id="i-pattern" name="pattern" class="mono" value="{{if eq .Form.Type "image"}}{{.Form.Pattern}}{{end}}" placeholder="ghcr.io/goauthentik/server" required maxlength="300"></p>
+  <p class="small">{{.T.mon_pattern_hint}}</p>
+  <p><label for="i-kind">{{.T.mon_compare}}</label><br>
+  <select id="i-kind" name="kind">
+    {{range $k := .Kinds}}<option value="{{$k}}"{{if and (eq $.Form.Type "image") (eq $.Form.Kind $k)}} selected{{end}}>{{index $.T (printf "mon_k_%s" $k)}}</option>{{end}}
+  </select></p>
+  <p><label for="i-build">{{.T.mon_build}}</label><br>
+  <select id="i-build" name="build">
+    {{range $k := list "github" "hub" "gitea" "gitlab"}}<option value="{{$k}}"{{if eq $.Form.Build $k}} selected{{end}}>{{index $.T (printf "mon_k_%s" $k)}}</option>{{end}}
+  </select></p>
+  <p><label for="i-target">{{.T.mon_target}}</label><br><input id="i-target" name="target" class="mono" value="{{if eq .Form.Type "image"}}{{.Form.Target}}{{end}}" placeholder="goauthentik/authentik" maxlength="300"></p>
+  <p class="small">{{.T.mon_target_hint}}</p>
+  <p><label for="i-note">{{.T.mon_note}}</label><br><input id="i-note" name="note" value="{{if eq .Form.Type "image"}}{{.Form.Note}}{{end}}" maxlength="200"></p>
+  </fieldset>
+  {{if not .View}}<p><button name="do" value="test" class="secondary">{{.T.mon_test}}</button> <button name="do" value="save">{{.T.mon_save}}</button></p>{{end}}
+</form>{{end}}
+{{define "projectform"}}<form class="card prose" method="post" action="/monitors">
+  {{.CSRF}}<input type="hidden" name="type" value="project">
+  <fieldset class="plain"{{if .View}} disabled{{end}}>
+  <p><label for="p-provider">{{.T.mon_provider}}</label><br>
+  <select id="p-provider" name="provider">
+    {{range $k := list "github" "gitlab" "gitea"}}<option value="{{$k}}"{{if and (eq $.Form.Type "project") (eq $.Form.Provider $k)}} selected{{end}}>{{index $.T (printf "mon_p_%s" $k)}}</option>{{end}}
+  </select></p>
+  <p><label for="p-repo">{{.T.mon_repo}}</label><br><input id="p-repo" name="repo" class="mono" value="{{.Form.Repo}}" placeholder="https://github.com/proxmox/pve-manager" required maxlength="300"></p>
+  <p class="small">{{.T.mon_repo_hint}}</p>
+  <p><label for="p-name">{{.T.mon_name}}</label><br><input id="p-name" name="name" class="mono" value="{{.Form.Name}}" placeholder="proxmox-ve" required maxlength="80"></p>
+  <fieldset class="plain">
+    <legend>{{.T.mon_current}}</legend>
+    <p><label><input type="radio" name="mode" value="fixed"{{if ne .Form.Mode "json"}} checked{{end}}> {{.T.mon_mode_fixed}}</label> <input name="version" class="mono" value="{{.Form.Version}}" placeholder="9.1.4" maxlength="128" aria-label="{{.T.mon_mode_fixed}}"></p>
+    <p><label><input type="radio" name="mode" value="json"{{if eq .Form.Mode "json"}} checked{{end}}> {{.T.mon_mode_json}}</label></p>
+    <p><input name="json_url" class="mono" value="{{.Form.JSONURL}}" placeholder="https://host/api/version" maxlength="250" aria-label="URL"> <input name="json_field" class="mono" value="{{.Form.JSONField}}" placeholder="data.version" maxlength="60" aria-label="{{.T.mon_json_field}}"></p>
+    <p class="small">{{.T.mon_mode_hint}}</p>
+  </fieldset>
+  <p><label for="p-note">{{.T.mon_note}}</label><br><input id="p-note" name="note" value="{{if eq .Form.Type "project"}}{{.Form.Note}}{{end}}" maxlength="200"></p>
+  </fieldset>
+  {{if not .View}}<p><button name="do" value="test" class="secondary">{{.T.mon_test}}</button> <button name="do" value="save">{{.T.mon_save}}</button></p>{{end}}
+</form>{{end}}
