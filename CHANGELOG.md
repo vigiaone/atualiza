@@ -3,6 +3,12 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.3.2 — 2026-11-10
+
+- With local accounts, administrators manage the accounts on a page of their own
+  (`/admin/users`, linked from your account page): create, change level, new password, reset
+  two-step sign-in, turn off or on. `atualiza user delete` on the command line. From open/gcn/goweb 0.3.0.
+
 ## 0.3.1 — 2026-11-10
 
 - Sign-in from open/gcn/goweb 0.2.0, after a security review: stricter limits on wrong

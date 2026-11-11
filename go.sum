@@ -1,5 +1,5 @@
-gitlab.gutocarvalho.net/open/gcn/goweb v0.2.0 h1:QIDqTonwSlly3j0j+kZDnnEEROD9III6XADmGMRIeGQ=
-gitlab.gutocarvalho.net/open/gcn/goweb v0.2.0/go.mod h1:DmZW0q7TBvKROeaGw7/ffbXfSBgDucTSCEZdmcP7u9I=
+gitlab.gutocarvalho.net/open/gcn/goweb v0.3.0 h1:GjzYGh7KKTy3hZCYxl43RhaAW4Un4Hnt6lB46+whkPk=
+gitlab.gutocarvalho.net/open/gcn/goweb v0.3.0/go.mod h1:DmZW0q7TBvKROeaGw7/ffbXfSBgDucTSCEZdmcP7u9I=
 golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=
 golang.org/x/crypto v0.58.0/go.mod h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+w=
 golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=
