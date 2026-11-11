@@ -25,6 +25,7 @@ type monitorRow struct {
 	Line    string
 	Origin  string // file | web
 	FileIdx int    // file rows: their number, for /monitors?view=N
+	Latest  string // web software with a fixed version: the newer one the last round found
 }
 
 // monitorForm keeps what was typed, to show it again after a test or an error.
@@ -62,7 +63,7 @@ type monitorsView struct {
 func (s *server) monitorRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /monitors", s.auth.Require(auth.Viewer, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		msg := ""
-		if d := r.URL.Query().Get("done"); d == "added" || d == "paused" || d == "resumed" || d == "removed" {
+		if d := r.URL.Query().Get("done"); d == "added" || d == "paused" || d == "resumed" || d == "removed" || d == "updated" {
 			msg = "mon_m_" + d
 		}
 		f := monitorForm{Type: "image", Kind: "github", Mode: "fixed", Provider: "github"}
@@ -108,8 +109,13 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	if err != nil {
 		log.Printf("monitors: %v", err)
 	}
+	newer := s.newerVersions()
 	for _, m := range ms {
-		v.Rows = append(v.Rows, monitorRow{Monitor: m, Line: m.Line(), Origin: "web"})
+		row := monitorRow{Monitor: m, Line: m.Line(), Origin: "web"}
+		if m.Type == "project" && !strings.HasPrefix(m.Current, "json:") {
+			row.Latest = newer[m.Name]
+		}
+		v.Rows = append(v.Rows, row)
 	}
 	if f.viewing {
 		found := false
@@ -261,11 +267,30 @@ func (s *server) handleMonitorPost(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/monitors?done=added", http.StatusSeeOther)
 }
 
-var errDuplicate = errors.New("duplicate")
+var (
+	errDuplicate = errors.New("duplicate")
+	errNoLatest  = errors.New("no newer version known")
+)
+
+// newerVersions: for software added on the page, the newer version the last round found
+// (name -> version), only where it is behind.
+func (s *server) newerVersions() map[string]string {
+	out := map[string]string{}
+	rep, ok, err := s.st.Report()
+	if err != nil || !ok {
+		return out
+	}
+	for _, it := range rep.Items {
+		if it.Source == "web" && actionable(it.Verdict.Status) && it.Verdict.Latest != "" && it.Verdict.Latest != "?" {
+			out[it.Image] = it.Verdict.Latest
+		}
+	}
+	return out
+}
 
 func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
-	if action != "pause" && action != "resume" && action != "remove" {
+	if action != "pause" && action != "resume" && action != "remove" && action != "updated" {
 		http.NotFound(w, r)
 		return
 	}
@@ -283,12 +308,24 @@ func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 					m.Paused = false
 				case "remove":
 					continue
+				case "updated":
+					// "I updated": the version in use becomes the newer one the last round found
+					latest := s.newerVersions()[m.Name]
+					if m.Type != "project" || strings.HasPrefix(m.Current, "json:") || latest == "" || !tagCharsRE.MatchString(latest) {
+						return nil, errNoLatest
+					}
+					m.Current = latest
+					line = m.Line()
 				}
 			}
 			out = append(out, m)
 		}
 		return out, nil
 	})
+	if errors.Is(err, errNoLatest) {
+		s.renderMonitors(w, r, http.StatusConflict, monitorForm{Type: "image", Kind: "github", Mode: "fixed", Provider: "github"}, nil, "", "", "mon_e_no_latest")
+		return
+	}
 	if err != nil {
 		log.Printf("monitors: %v", err)
 		s.renderError(w, r, http.StatusInternalServerError, "internal")
@@ -300,7 +337,7 @@ func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := s.auth.User(r)
 	s.audit.write(u.ID, u.Level.String(), "monitor-"+action, id+" "+line)
-	done := map[string]string{"pause": "paused", "resume": "resumed", "remove": "removed"}[action]
+	done := map[string]string{"pause": "paused", "resume": "resumed", "remove": "removed", "updated": "updated"}[action]
 	http.Redirect(w, r, "/monitors?done="+done, http.StatusSeeOther)
 }
 

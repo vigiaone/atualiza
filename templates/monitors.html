@@ -47,11 +47,11 @@
 </div>
 {{end}}
 
-<div class="cat"><h2>{{.T.mon_new_image}}</h2><div class="rule"></div></div>
-{{template "imageform" .}}
-
 <div class="cat"><h2>{{.T.mon_new_project}}</h2><div class="rule"></div></div>
 {{template "projectform" .}}
+
+<div class="cat"><h2>{{.T.mon_new_image}}</h2><div class="rule"></div></div>
+{{template "imageform" .}}
 {{else}}
 <div class="card prose"><p>{{.T.mon_viewer_note}}</p></div>
 {{end}}
@@ -67,7 +67,9 @@
     <td>{{if eq .Origin "file"}}<a class="mono" href="/monitors?view={{.FileIdx}}">{{.Line}}</a>{{else}}<span class="mono">{{.Line}}</span>{{end}}{{if .Note}}<br><span class="small">{{.Note}}</span>{{end}}{{if .Paused}} <span class="pill warn">{{$.T.mon_paused}}</span>{{end}}</td>
     <td><span class="pill">{{index $.T (printf "mon_t_%s" .Type)}}</span></td>
     <td>{{if eq .Origin "web"}}<span class="pill accent">web</span><br><span class="small">{{.Author}} · {{.Created.Format "2006-01-02"}}</span>{{else}}<span class="pill info">{{$.T.mon_file}}</span>{{end}}</td>
-    <td class="rowact">{{if and $.Editor (eq .Origin "web")}}
+    <td class="rowact">{{if and $.Editor (eq .Origin "web") .Latest}}
+      <form method="post" action="/monitors/{{.ID}}/updated">{{$.CSRF}}<button>{{printf $.T.mon_updated .Latest}}</button></form>
+    {{end}}{{if and $.Editor (eq .Origin "web")}}
       <form method="post" action="/monitors/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}">{{$.CSRF}}<button class="secondary">{{if .Paused}}{{$.T.mon_resume}}{{else}}{{$.T.mon_pause}}{{end}}</button></form>
       <form method="post" action="/monitors/{{.ID}}/remove">{{$.CSRF}}<button class="secondary">{{$.T.mon_remove}}</button></form>
     {{else if eq .Origin "file"}}<span class="small">{{$.T.mon_in_git}}</span>{{end}}</td>
@@ -115,7 +117,7 @@
   <fieldset class="plain"{{if .View}} disabled{{end}}>
   <p><label for="p-provider">{{.T.mon_provider}}</label><br>
   <select id="p-provider" name="provider">
-    {{range $k := list "github" "gitlab" "gitea"}}<option value="{{$k}}"{{if and (eq $.Form.Type "project") (eq $.Form.Provider $k)}} selected{{end}}>{{index $.T (printf "mon_p_%s" $k)}}</option>{{end}}
+    {{range $k := list "github" "gitlab" "gitea" "hub"}}<option value="{{$k}}"{{if and (eq $.Form.Type "project") (eq $.Form.Provider $k)}} selected{{end}}>{{index $.T (printf "mon_p_%s" $k)}}</option>{{end}}
   </select></p>
   <p><label for="p-repo">{{.T.mon_repo}}</label><br><input id="p-repo" name="repo" class="mono" value="{{.Form.Repo}}" placeholder="https://github.com/proxmox/pve-manager" required maxlength="300"></p>
   <p class="small">{{.T.mon_repo_hint}}</p>

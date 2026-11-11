@@ -253,7 +253,7 @@ func TestMonitorsPage(t *testing.T) {
 		}
 	}
 	// pt page
-	if _, body := get(t, ed, ts.URL+"/monitors?lang=pt"); !strings.Contains(body, "Novo monitor: imagem Docker") {
+	if _, body := get(t, ed, ts.URL+"/monitors?lang=pt"); !strings.Contains(body, "Software que uso") {
 		t.Error("pt page")
 	}
 }
@@ -334,5 +334,31 @@ func TestLineForm(t *testing.T) {
 				t.Errorf("round trip %q: %q %v", c.line, m.Line(), err)
 			}
 		}
+	}
+}
+
+// Software I use: a Docker Hub image as the source, and "I updated" moves the version in
+// use to the newer one the last round found.
+func TestSoftwareIUpdated(t *testing.T) {
+	ts, dir, _ := monitorsServer(t)
+	ed := signedIn(t, ts, "ed")
+	sw := url.Values{"type": {"project"}, "provider": {"hub"}, "repo": {"https://hub.docker.com/r/acme/tool"}, "name": {"tool"}, "mode": {"fixed"}, "version": {"1.2.0"}, "do": {"save"}}
+	if code, body := post(t, ed, ts.URL+"/monitors", sw); code != 200 || !strings.Contains(body, "tool   1.2.0   hub   acme/tool") {
+		t.Fatalf("save: %d", code)
+	}
+	ms, _ := dbMonitors(t, dir)
+	id := ms[0].ID
+	if code, _ := post(t, ed, ts.URL+"/monitors/"+id+"/updated", nil); code != 409 {
+		t.Fatalf("no round yet: %d", code)
+	}
+	// a round found 1.3.0 for it
+	st, _ := openStore(filepath.Join(dir, "atualiza.db"), false)
+	st.SaveReport(Report{At: time.Now(), Items: []Item{{Source: "web", Where: "tool", Image: "tool", Tag: "1.2.0", Verdict: Verdict{Status: StBehind, Latest: "1.3.0", Level: "minor"}}}})
+	st.Close()
+	if _, body := get(t, ed, ts.URL+"/monitors"); !strings.Contains(body, "I updated to 1.3.0") {
+		t.Fatal("no I-updated button")
+	}
+	if code, body := post(t, ed, ts.URL+"/monitors/"+id+"/updated", nil); code != 200 || !strings.Contains(body, "tool   1.3.0   hub   acme/tool") {
+		t.Fatalf("updated: %d", code)
 	}
 }
