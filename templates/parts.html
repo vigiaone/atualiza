@@ -1,10 +1,15 @@
 {{define "top"}}<header class="top">
   <a class="brand" href="/"><span class="bubble"></span>atualiza</a>
-  <div class="who">
-    {{if .Account}}<nav class="who"><a href="/"{{if eq .Nav "report"}} aria-current="page"{{end}}>{{.T.nav_report}}</a><a href="/monitors"{{if eq .Nav "monitors"}} aria-current="page"{{end}}>{{.T.nav_monitors}}</a><a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{.T.nav_settings}}</a></nav>{{end}}
-    <span class="langsel" role="group" aria-label="{{.T.language}}"><a href="?lang=pt"{{if eq .Lang "pt"}} class="on" aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} class="on" aria-current="true"{{end}}>EN</a></span>
-    {{if .Account}}<form method="post" action="/logout" class="who">{{.CSRF}}{{if .Local}}<a href="/account">{{.Account}}</a>{{else}}<span>{{if .At}}@{{end}}{{.Account}}</span>{{end}}<button>{{.T.logout}}</button></form>{{end}}
-  </div>
+  <nav class="toplinks">
+    {{if .Account}}<a class="toggle" href="/"{{if eq .Nav "report"}} aria-current="page"{{end}}>{{.T.nav_report}}</a>
+    <a class="toggle" href="/monitors"{{if eq .Nav "monitors"}} aria-current="page"{{end}}>{{.T.nav_monitors}}</a>
+    <a class="toggle" href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{.T.nav_settings}}</a>{{end}}
+    <a class="toggle" href="/release-notes"{{if eq .Nav "notes"}} aria-current="page"{{end}}>{{.T.nav_notes}}</a>
+    <span class="langsel" role="group" aria-label="{{.T.language}}"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
+    {{if .Account}}{{if .Local}}<a class="toggle" href="/account" title="{{.T.nav_account}}">{{.Account}}</a>{{else}}<span class="toggle">{{if .At}}@{{end}}{{.Account}}</span>{{end}}
+    {{if .Admin}}<a class="toggle" href="/admin/users">{{.T.nav_users}}</a>{{end}}
+    <form method="post" action="/logout" class="inline">{{.CSRF}}<button class="toggle">{{.T.logout}}</button></form>{{end}}
+  </nav>
 </header>{{end}}
-{{define "foot"}}<footer>atualiza {{.Version}} · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{.T.part_of}} <a href="{{.SiteURL}}">{{.Site}}</a></footer>{{end}}
+{{define "foot"}}<footer><a href="/release-notes">atualiza {{.Version}}</a> · <a href="https://gitlab.gutocarvalho.net/open/bolha/atualiza">{{.T.code}}</a> · {{if eq .Family "gcn"}}{{.T.part_of_gcn}}{{else}}{{.T.part_of}}{{end}} <a href="{{.SiteURL}}">{{.Site}}</a></footer>{{end}}
 {{define "subtabs"}}<nav class="subtabs"><a class="toggle" href="/settings"{{if eq .Sub ""}} aria-current="page"{{end}}>{{.T.tab_schedule}}</a><a class="toggle" href="/settings/sources"{{if eq .Sub "sources"}} aria-current="page"{{end}}>{{.T.tab_sources}}</a><a class="toggle" href="/settings/notifications"{{if eq .Sub "notifications"}} aria-current="page"{{end}}>{{.T.tab_notifications}}</a><a class="toggle" href="/settings/credentials"{{if eq .Sub "credentials"}} aria-current="page"{{end}}>{{.T.tab_credentials}}</a></nav>{{end}}

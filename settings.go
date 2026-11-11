@@ -66,6 +66,7 @@ func (s *server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 	u, _ := s.auth.User(r)
 	v := settingsView{pageView: s.view(w, r)}
 	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "settings"
+	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	sc, saved := s.schedule()
 	now := time.Now()

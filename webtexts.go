@@ -311,6 +311,11 @@ var webText = map[string]map[string]string{
 		"src_kube_title":     "The cluster's API (kubeconfig)",
 		"src_kube_soon":      "Coming in 0.8: a read-only kubeconfig (sealed, like the other credentials) to list the images that run in the cluster, with namespaces and images to ignore.",
 		"done_src_saved":     "Source saved. The next round uses it.",
+		"nav_notes":          "Release notes",
+		"notes_lede":         "What changed in each version.",
+		"nav_account":        "my account",
+		"nav_users":          "accounts",
+		"part_of_gcn":        "part of",
 	},
 	"pt": {
 		"lede":               "O que roda nos nossos servidores e já tem versão estável mais nova. Só para a equipe.",
@@ -622,6 +627,11 @@ var webText = map[string]map[string]string{
 		"src_kube_title":     "A API do cluster (kubeconfig)",
 		"src_kube_soon":      "Na 0.8: um kubeconfig só leitura (cifrado, como as outras credenciais) para listar as imagens que rodam no cluster, com namespaces e imagens a ignorar.",
 		"done_src_saved":     "Fonte salva. A próxima rodada usa.",
+		"nav_notes":          "Novidades",
+		"notes_lede":         "O que mudou em cada versão.",
+		"nav_account":        "minha conta",
+		"nav_users":          "contas",
+		"part_of_gcn":        "parte do",
 	},
 }
 

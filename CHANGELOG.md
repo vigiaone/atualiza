@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.7.3 — 2026-11-11
+
+- Header as in VISUAL.md: everything on the right as pills (tabs, release notes, PT · EN, the
+  account, accounts for administrators, sign out); a **release notes page** (`/release-notes`)
+  the footer's version links to; the kicker and footer say gutocarvalho.net on gcn.
+- Origin tags use the tokens (a soft fill of `--warn`, `--ok`, `--info`...) instead of fixed
+  colours, so they follow light and dark like the rest.
+
 ## 0.7.2 — 2026-11-11
 
 - Where an item was found reads at a glance: filled tags in colours of their own (Git orange,

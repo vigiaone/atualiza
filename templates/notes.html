@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>atualiza · {{.T.nav_notes}}</title>
+<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/atualiza.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+{{template "top" .}}
+<section class="hero">
+  <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
+  <h1>{{.T.nav_notes}}</h1>
+  <p class="lede">{{.T.notes_lede}}</p>
+</section>
+<div class="relnotes">{{.Releases}}</div>
+{{template "foot" .}}
+</div>
+</body>
+</html>

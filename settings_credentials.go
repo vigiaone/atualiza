@@ -47,6 +47,7 @@ func (s *server) renderCredentials(w http.ResponseWriter, r *http.Request, statu
 	u, _ := s.auth.User(r)
 	v := credentialsView{pageView: s.view(w, r), CanEdit: u.Level >= auth.Admin, Err: errKey}
 	v.Account, v.At, v.Local, v.Nav, v.Sub = u.Name, u.Provider == "mastodon", u.Provider == "local", "settings", "credentials"
+	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	list, err := s.st.Credentials(s.services())
 	if err != nil {

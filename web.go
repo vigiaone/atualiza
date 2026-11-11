@@ -166,6 +166,7 @@ func (s *server) routes() http.Handler {
 	s.sourceRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
+	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	return securityHeaders(mux)
 }
 
@@ -203,6 +204,7 @@ type pageView struct {
 	Sub      string        // settings: "" (schedule), credentials, notifications
 	At       bool          // the account is a fediverse handle (shown as @name)
 	Local    bool          // local account: link to /account
+	Admin    bool          // administrators: link to the accounts page
 	CSRF     template.HTML // for the sign-out form
 	Login    bool          // no session: the sign-in page
 	Error    string        // error key, for the error page
@@ -265,6 +267,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "report"
+	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	v.All = r.URL.Query().Get("all") == "1"
 	rep, st, err := s.load()
@@ -307,6 +310,22 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return v.Rows[i].Image < v.Rows[j].Image
 	})
 	s.render(w, http.StatusOK, v)
+}
+
+// handleNotes: what changed in each version (public, like /release-notes.json).
+func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
+	v := notesView{pageView: s.view(w, r), Releases: relnotes.HTML(relnotes.MustParse(changelog))}
+	v.Nav = "notes"
+	if u, ok := s.auth.User(r); ok {
+		v.Account, v.At, v.Local, v.Admin = u.Name, u.Provider == "mastodon", u.Provider == "local", u.Level >= auth.Admin
+		v.CSRF = s.auth.CSRFInput(w, r)
+	}
+	s.renderPage(w, http.StatusOK, "notes.html", v)
+}
+
+type notesView struct {
+	pageView
+	Releases template.HTML
 }
 
 var errNoRound = errors.New("no round yet")

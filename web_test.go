@@ -196,7 +196,7 @@ func TestWebLanguages(t *testing.T) {
 		t.Error("language cookie not kept")
 	}
 	_, body = get(t, c, ts.URL+"/?lang=pt")
-	for _, want := range []string{"O que cada etiqueta quer dizer", "faça backup antes", "<span class=\"pill danger\">major</span>", "class=\"on\" aria-current=\"true\">PT"} {
+	for _, want := range []string{"O que cada etiqueta quer dizer", "faça backup antes", "<span class=\"pill danger\">major</span>", "aria-current=\"true\">PT"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pt page lacks %q", want)
 		}
@@ -309,7 +309,7 @@ func TestWebLocalAccounts(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	body := string(b)
-	if !strings.Contains(body, "n8nio/n8n") || !strings.Contains(body, `href="/account">ana`) || strings.Contains(body, "@ana") {
+	if !strings.Contains(body, "n8nio/n8n") || !strings.Contains(body, `>ana</a>`) || strings.Contains(body, "@ana") {
 		t.Fatalf("after local sign-in: %d %s", resp.StatusCode, body)
 	}
 	if code, body := get(t, c, ts.URL+"/account"); code != 200 || !strings.Contains(body, "/assets/style.css") {

@@ -70,6 +70,7 @@ func (s *server) settingsView(w http.ResponseWriter, r *http.Request, sub string
 	u, _ := s.auth.User(r)
 	v := s.view(w, r)
 	v.Account, v.At, v.Local, v.Nav, v.Sub = u.Name, u.Provider == "mastodon", u.Provider == "local", "settings", sub
+	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	return v
 }

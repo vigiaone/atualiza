@@ -86,6 +86,7 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	v := monitorsView{pageView: s.view(w, r), Editor: u.Level >= auth.Editor, Form: f, Test: t, Line: line, Msg: msg, Err: errKey,
 		Kinds: []string{"github", "hub", "gitea", "gitlab", "build", "latest-only", "ignore"}}
 	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "monitors"
+	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	fileN := 0
 	for _, ff := range []struct{ path, kind string }{{s.cfg.rulesFile, "image"}, {s.cfg.watchFile, "project"}} {

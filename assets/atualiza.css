@@ -7,8 +7,6 @@
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
 .notes{color:var(--text-dim);font-size:.9rem}
 .notes li{font-family:var(--mono);font-size:.78rem}
-.who{display:flex;gap:10px;align-items:center;font-family:var(--mono);font-size:.74rem;color:var(--text-dim)}
-.who button{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);border:1px solid var(--border);border-radius:999px;padding:6px 12px;background:var(--surface);font-weight:400}
 @media (max-width:700px){.card th:nth-child(5),.card td:nth-child(5){display:none}}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:0 0 12px}
 .kv dt{color:var(--text-dim);font-size:.9rem}
@@ -18,15 +16,12 @@ fieldset.plain legend{padding:0;margin-bottom:4px}
 .rowact form{display:inline-block;margin:0 4px 4px 0}
 .rowact button{font-size:.8rem;padding:6px 12px}
 pre.mono{white-space:pre-wrap;word-break:break-all;margin:0}
-nav.who a{text-decoration:none;color:var(--text-dim)}
-nav.who a[aria-current]{color:var(--text);font-weight:700}
 /* settings pages (as in cve-watch) */
 .stamp.warn i{background:var(--warn)}
 .banner{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);color:var(--text);font-size:.9rem;border:1px solid var(--accent)}
 .banner.ok{background:var(--surface-2);border-color:var(--ok)}
 .banner.warn{background:var(--surface-2);border-color:var(--warn)}
 .subtabs{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
-.toggle[aria-current]{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
 .form{padding:22px}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 20px}
@@ -70,11 +65,16 @@ a.type:hover{border-color:var(--accent)}
 .field.bad input,.field.bad textarea,.field.bad select{border-color:var(--warn)}
 .field textarea{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:.84rem}
 .warn-text{color:var(--warn)}
-/* where an item was found: filled, in colours of their own, so they never read as the
-   level pills (major/minor/patch use the semantic colours) */
-.pill.src{font-size:.66rem;padding:1px 8px;margin-top:3px;border:0;color:#fff;font-weight:700;background:#6b7280}
-.pill.src-k8s{background:#c2410c}
-.pill.src-ssh{background:#0f766e}
-.pill.src-watch{background:#6b7280}
-.pill.src-web{background:#7c3aed}
-.pill.src-kube{background:#2563eb}
+/* header: everything on the right, as pills (VISUAL.md 6 and 9) */
+.toplinks{flex-wrap:wrap;justify-content:flex-end}
+.toplinks form.inline{display:inline}
+button.toggle{cursor:pointer;font-weight:400}
+.toggle[aria-current]{background:var(--surface-2)}
+/* where an item was found: a soft fill of a status token, text in --text, so it reads in
+   light and dark and never like the outlined level pills */
+.pill.src{font-size:.66rem;padding:1px 8px;margin-top:3px;font-weight:700;color:var(--text);--c:var(--text-dim);background:color-mix(in srgb,var(--c) 20%,var(--surface));border:1px solid color-mix(in srgb,var(--c) 55%,var(--surface))}
+.pill.src-k8s{--c:var(--warn)}
+.pill.src-ssh{--c:var(--ok)}
+.pill.src-watch{--c:var(--text-dim)}
+.pill.src-web{--c:var(--info)}
+.pill.src-kube{--c:var(--accent)}
