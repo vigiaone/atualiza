@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -208,8 +207,6 @@ func newMonitorID() string {
 
 // --- the file ------------------------------------------------------------------------
 
-var monitorsMu sync.Mutex
-
 func loadMonitors(path string) ([]Monitor, error) {
 	if path == "" {
 		return nil, nil
@@ -226,23 +223,6 @@ func loadMonitors(path string) ([]Monitor, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return ms, nil
-}
-
-// updateMonitors reads, changes and writes the file under one lock (writeJSON is atomic).
-func updateMonitors(path string, change func([]Monitor) ([]Monitor, error)) error {
-	monitorsMu.Lock()
-	defer monitorsMu.Unlock()
-	ms, err := loadMonitors(path)
-	if err != nil {
-		return err
-	}
-	if ms, err = change(ms); err != nil {
-		return err
-	}
-	if ms == nil {
-		ms = []Monitor{}
-	}
-	return writeJSON(path, ms)
 }
 
 // mergeMonitors adds the active web monitors to what came from the files.

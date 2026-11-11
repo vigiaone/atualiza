@@ -279,7 +279,7 @@ func TestRunEndToEnd(t *testing.T) {
 	ctx := context.Background()
 
 	// dry run: nothing sent, nothing kept
-	if err := run(ctx, c, true, false, false); err != nil {
+	if err := round(t, ctx, c, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.posts) != 0 {
@@ -289,7 +289,7 @@ func TestRunEndToEnd(t *testing.T) {
 		t.Fatal("dry run wrote the state")
 	}
 
-	if err := run(ctx, c, false, false, false); err != nil {
+	if err := round(t, ctx, c, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.posts) != 1 {
@@ -315,14 +315,14 @@ func TestRunEndToEnd(t *testing.T) {
 	}
 
 	// next round, nothing new: silence
-	if err := run(ctx, c, false, false, false); err != nil {
+	if err := round(t, ctx, c, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.posts) != 1 {
 		t.Errorf("a round with no news sent %d more posts", len(w.posts)-1)
 	}
 	// forced report: everything behind, the two announced since the last report marked new
-	if err := run(ctx, c, false, true, false); err != nil {
+	if err := round(t, ctx, c, false, true); err != nil {
 		t.Fatal(err)
 	}
 	rep2 := w.posts[len(w.posts)-1].Get("status")
@@ -330,7 +330,7 @@ func TestRunEndToEnd(t *testing.T) {
 		t.Errorf("report: %s", rep2)
 	}
 	// next report: nothing announced in between, nothing marked new
-	if err := run(ctx, c, false, true, false); err != nil {
+	if err := round(t, ctx, c, false, true); err != nil {
 		t.Fatal(err)
 	}
 	rep3 := w.posts[len(w.posts)-1].Get("status")
@@ -410,7 +410,7 @@ func TestWatchAndIgnore(t *testing.T) {
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, es.URL }
 	defer func() { upstreamBases = nil }()
 	// GitHub goes to the extra server; the hub stays on the world server
-	if err := run(context.Background(), c, false, false, false); err != nil {
+	if err := round(t, context.Background(), c, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.posts) != 1 {
@@ -517,4 +517,16 @@ func TestCollapse(t *testing.T) {
 	if !strings.HasPrefix(line, "• ghcr.io/jitsi/{web, jvb, prosody} stable-1-2 → stable-1-3 (patch)") {
 		t.Errorf("line: %q", line)
 	}
+}
+
+// round runs one round the way the command line does (store opened for it).
+func round(t *testing.T, ctx context.Context, c *config, dry, report bool) error {
+	t.Helper()
+	st, err := storeFor(c, dry)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	_, err = run(ctx, c, st, roundOpts{dry: dry, forceReport: report, autoReport: true})
+	return err
 }

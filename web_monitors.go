@@ -80,7 +80,7 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 			}
 		}
 	}
-	ms, err := loadMonitors(s.cfg.monitorsFile)
+	ms, err := s.st.Monitors()
 	if err != nil {
 		log.Printf("monitors: %v", err)
 	}
@@ -188,7 +188,7 @@ func (s *server) handleMonitorPost(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := s.auth.User(r)
 	m.ID, m.Author, m.Created = newMonitorID(), u.ID, time.Now().UTC()
-	err = updateMonitors(s.cfg.monitorsFile, func(ms []Monitor) ([]Monitor, error) {
+	err = s.st.UpdateMonitors(func(ms []Monitor) ([]Monitor, error) {
 		if len(ms) >= 500 {
 			return nil, errors.New("too many monitors")
 		}
@@ -222,7 +222,7 @@ func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var line string
 	found := false
-	err := updateMonitors(s.cfg.monitorsFile, func(ms []Monitor) ([]Monitor, error) {
+	err := s.st.UpdateMonitors(func(ms []Monitor) ([]Monitor, error) {
 		out := ms[:0]
 		for _, m := range ms {
 			if m.ID == id {

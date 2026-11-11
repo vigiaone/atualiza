@@ -204,7 +204,7 @@ func TestMonitorsPage(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "2026.10.4") || !strings.Contains(body, "ghcr.io/goauthentik/server   github   goauthentik/authentik") {
 		t.Fatalf("test: %d %s", code, body)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "monitors.json")); err == nil {
+	if ms, _ := dbMonitors(t, dir); len(ms) != 0 {
 		t.Fatal("the test saved something")
 	}
 	// save
@@ -212,7 +212,7 @@ func TestMonitorsPage(t *testing.T) {
 	if code, body := post(t, ed, ts.URL+"/monitors", img); code != 200 || !strings.Contains(body, "Monitor added") {
 		t.Fatalf("save: %d", code)
 	}
-	ms, _ := loadMonitors(filepath.Join(dir, "monitors.json"))
+	ms, _ := dbMonitors(t, dir)
 	if len(ms) != 1 || ms[0].Target != "goauthentik/authentik" || ms[0].Author != "ed" || ms[0].Note != "SSO" {
 		t.Fatalf("stored: %+v", ms)
 	}
@@ -227,7 +227,7 @@ func TestMonitorsPage(t *testing.T) {
 	// pause, resume, remove
 	id := ms[0].ID
 	post(t, ed, ts.URL+"/monitors/"+id+"/pause", nil)
-	if ms, _ := loadMonitors(filepath.Join(dir, "monitors.json")); !ms[0].Paused {
+	if ms, _ := dbMonitors(t, dir); !ms[0].Paused {
 		t.Fatal("not paused")
 	}
 	post(t, ed, ts.URL+"/monitors/"+id+"/resume", nil)
@@ -235,7 +235,7 @@ func TestMonitorsPage(t *testing.T) {
 		t.Fatal("viewer removed")
 	}
 	post(t, ed, ts.URL+"/monitors/"+id+"/remove", nil)
-	if ms, _ := loadMonitors(filepath.Join(dir, "monitors.json")); len(ms) != 0 {
+	if ms, _ := dbMonitors(t, dir); len(ms) != 0 {
 		t.Fatal("not removed")
 	}
 	if code, _ := post(t, ed, ts.URL+"/monitors/nope/remove", nil); code != 404 {
@@ -266,4 +266,15 @@ func TestWatchNoteHidesURL(t *testing.T) {
 	if len(notes) != 1 || strings.Contains(notes[0], "SECRET") || strings.Contains(notes[0], "127.0.0.1:1/api") {
 		t.Fatalf("%q", notes)
 	}
+}
+
+// dbMonitors reads the web monitors the page stored.
+func dbMonitors(t *testing.T, dir string) ([]Monitor, error) {
+	t.Helper()
+	st, err := openStore(filepath.Join(dir, "atualiza.db"), true)
+	if err != nil {
+		return nil, err
+	}
+	defer st.Close()
+	return st.Monitors()
 }

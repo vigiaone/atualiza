@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -85,6 +86,7 @@ func loadWebConfig() (webConfig, error) {
 
 type server struct {
 	cfg      webConfig
+	st       *Store
 	client   *http.Client
 	audit    *auditLog
 	tmpl     *template.Template
@@ -110,7 +112,17 @@ func newServer(cfg webConfig) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
+	st, err := openStore(dbPath(cfg.dataDir), false)
+	if err != nil {
+		return nil, err
+	}
+	// the page may start before the worker: bring the 0.4 files in (only once, whoever is first)
+	if did, err := st.importFiles(cfg.dataDir, cfg.monitorsFile); err != nil {
+		return nil, err
+	} else if did != "" {
+		log.Printf("%s", did)
+	}
+	s := &server{cfg: cfg, st: st, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
 	if s.cfg.family == "" {
 		s.cfg.family = "bolha"
 	}
@@ -288,24 +300,21 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, v)
 }
 
-var loadMu sync.Mutex
+var errNoRound = errors.New("no round yet")
 
 func (s *server) load() (*Report, *State, error) {
-	loadMu.Lock()
-	defer loadMu.Unlock()
-	b, err := os.ReadFile(filepath.Join(s.cfg.dataDir, "report.json")) // #nosec G304 -- data dir from the operator's configuration
+	rep, ok, err := s.st.Report()
 	if err != nil {
 		return nil, nil, err
 	}
-	var rep Report
-	if err := json.Unmarshal(b, &rep); err != nil {
-		return nil, nil, err
+	if !ok {
+		return nil, nil, errNoRound
 	}
-	st, err := loadState(filepath.Join(s.cfg.dataDir, "state.json"))
+	st, err := s.st.State()
 	if err != nil {
 		return nil, nil, err
 	}
-	return &rep, st, nil
+	return rep, st, nil
 }
 
 func (s *server) render(w http.ResponseWriter, status int, v pageView) {

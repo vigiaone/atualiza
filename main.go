@@ -163,7 +163,7 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -178,6 +178,10 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "worker" {
+		log.SetFlags(log.LstdFlags)
+		os.Exit(runWorker(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
@@ -204,41 +208,60 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	if err := run(ctx, c, *dry, *forceSummary, *table); err != nil {
+	st, err := storeFor(c, *dry)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := run(ctx, c, st, roundOpts{dry: *dry, forceReport: *forceSummary, table: *table, print: true, autoReport: true}); err != nil {
 		push(c, "down", err.Error())
 		log.Fatal(err)
 	}
 }
 
-func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
+// roundOpts: how a round runs.
+type roundOpts struct {
+	dry         bool // print the messages; write nothing
+	forceReport bool // send the report now
+	table       bool // print every image
+	print       bool // print the table (the command line)
+	// autoReport: the first round at or after the report hour sends the report (the
+	// command line, run from cron). The worker queues the report as a job of its own.
+	autoReport bool
+	// mute: alerts held (maintenance): news are neither sent nor marked, so they go out
+	// after; a report asked for still goes.
+	mute bool
+}
+
+func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, error) {
+	dry, forceSummary, table := o.dry, o.forceReport, o.table
 	hc := &http.Client{Timeout: 60 * time.Second}
 	ua := "atualiza/" + version
 	rules, err := loadRules(c.rulesFile)
 	if err != nil {
-		return fmt.Errorf("rules: %w", err)
+		return "", fmt.Errorf("rules: %w", err)
 	}
-	webMonitors, err := loadMonitors(c.monitorsFile)
+	webMonitors, err := store.Monitors()
 	if err != nil {
-		return fmt.Errorf("monitors: %w", err)
+		return "", fmt.Errorf("monitors: %w", err)
 	}
 	var fileWatches []Watch
 	if c.sources["watch"] {
 		f, err := os.Open(c.watchFile)
 		if err != nil {
-			return err
+			return "", err
 		}
 		fileWatches, err = parseWatch(f)
 		f.Close()
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
 	rules, allWatches := mergeMonitors(rules, fileWatches, webMonitors)
 	webWatches := allWatches[len(fileWatches):]
-	statePath := filepath.Join(c.dataDir, "state.json")
-	st, err := loadState(statePath)
+	st, err := store.State()
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	// 1. what runs
@@ -257,16 +280,16 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	if c.sources["ssh"] {
 		f, err := os.Open(c.sshTargets)
 		if err != nil {
-			return err
+			return "", err
 		}
 		targets, err := parseTargets(f)
 		f.Close()
 		if err != nil {
-			return err
+			return "", err
 		}
 		cfg, err := newSSHConfig(c.sshKey, c.sshKnownHosts)
 		if err != nil {
-			return err
+			return "", err
 		}
 		p := &SSHProbe{Targets: targets, Config: cfg, Timeout: 5 * time.Minute, Parallel: 6}
 		it, n := p.Items(ctx)
@@ -288,7 +311,7 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 		items, notes = append(items, it...), append(notes, n...)
 	}
 	if failed == len(c.sources) {
-		return fmt.Errorf("no source answered: %s", strings.Join(notes, "; "))
+		return "", fmt.Errorf("no source answered: %s", strings.Join(notes, "; "))
 	}
 	kept := items[:0]
 	for _, it := range items {
@@ -353,14 +376,21 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 
 	now := time.Now().In(c.loc)
 	if err := os.MkdirAll(c.dataDir, 0o750); err != nil {
-		return err
+		return "", err
 	}
 	if !dry {
-		if err := writeJSON(filepath.Join(c.dataDir, "report.json"), Report{At: now, Version: version, Items: items, Notes: notes}); err != nil {
-			return err
+		rep := Report{At: now, Version: version, Items: items, Notes: notes}
+		if err := store.SaveReport(rep); err != nil {
+			return "", err
+		}
+		// a copy for pages before 0.5 (atualiza.bolha.io), until they are retired
+		if err := writeJSON(filepath.Join(c.dataDir, "report.json"), rep); err != nil {
+			log.Print("report.json: ", err)
 		}
 	}
-	printTable(items, table)
+	if o.print {
+		printTable(items, table)
+	}
 	for _, n := range notes {
 		log.Print("note: ", n)
 	}
@@ -369,7 +399,15 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 	t := tr(c.lang)
 	ups := group(items)
 	news := st.news(ups)
-	summary := forceSummary || st.reportDue(now, c.reportDay, c.reportHour, c.noReport)
+	summary := forceSummary || (o.autoReport && st.reportDue(now, c.reportDay, c.reportHour, c.noReport))
+	held := map[string]bool{}
+	if o.mute && !summary && len(news) > 0 {
+		log.Printf("alerts held: %d new version(s) not sent", len(news))
+		for _, u := range news {
+			held[u.Image+":"+u.Tag] = true
+		}
+		news = nil // not sent, not marked: they go out when the hold ends
+	}
 	mentions := mentionsOf(c.notifyTo)
 	var parts []string
 	m := &Mastodon{HTTP: hc, Base: c.mastoURL, Token: c.mastoToken, UA: ua}
@@ -414,26 +452,42 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 		}
 		parts = say(h, news, nil)
 	}
-	log.Printf("%d images, %d behind, %d new, summary=%v", len(items), len(ups), len(news), summary)
+	summaryLine := fmt.Sprintf("%d images, %d behind, %d new", len(items), len(ups), len(news))
+	if summary {
+		summaryLine += ", report sent"
+	}
+	if len(held) > 0 {
+		summaryLine += fmt.Sprintf(", %d held", len(held))
+	}
+	if len(notes) > 0 {
+		summaryLine += "\nnotes: " + strings.Join(notes, "; ")
+	}
+	log.Printf("%s", strings.SplitN(summaryLine, "\n", 2)[0])
 
 	if dry {
 		for _, p := range parts {
 			fmt.Println("----- message -----")
 			fmt.Println(p)
 		}
-		return nil
+		return summaryLine, nil
 	}
 	if len(parts) > 0 {
 		if c.mastoURL == "" || c.mastoToken == "" || mentions == "" {
-			return fmt.Errorf("something to say but ATUALIZA_MASTODON_URL/TOKEN/NOTIFY_TO not set")
+			return "", fmt.Errorf("something to say but ATUALIZA_MASTODON_URL/TOKEN/NOTIFY_TO not set")
 		}
 		if err := m.Send(ctx, parts); err != nil {
-			return err
+			return "", err
 		}
 	}
 	// announced (in the news or in the report): don't repeat until upstream moves again
 	st.log(news, now)
-	st.mark(ups)
+	var announced []Update
+	for _, u := range ups {
+		if !held[u.Image+":"+u.Tag] {
+			announced = append(announced, u)
+		}
+	}
+	st.mark(announced)
 	st.prune(items, now)
 	if summary {
 		st.LastReport, st.LastReportAt = now.Format("2006-01-02"), now
@@ -448,11 +502,14 @@ func run(ctx context.Context, c *config, dry, forceSummary, table bool) error {
 			log.Print("upstream cache: ", err)
 		}
 	}
-	if err := writeJSON(statePath, st); err != nil {
-		return err
+	if err := store.SaveState(st); err != nil {
+		return "", err
+	}
+	if err := writeJSON(filepath.Join(c.dataDir, "state.json"), st); err != nil { // the copy for pages before 0.5
+		log.Print("state.json: ", err)
 	}
 	push(c, "up", fmt.Sprintf("%d images, %d behind", len(items), len(ups)))
-	return nil
+	return summaryLine, nil
 }
 
 func printTable(items []Item, all bool) {
