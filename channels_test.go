@@ -127,3 +127,45 @@ func TestMattermostChannel(t *testing.T) {
 type errFake string
 
 func (e errFake) Error() string { return string(e) }
+
+// The report job with channels but none taking the report does not run: running it would
+// mark the news as told to nobody. The next round tells them.
+func TestReportWithoutReportChannel(t *testing.T) {
+	w := newWorld(t)
+	wk, _ := channelWorker(t, w)
+	ctx := context.Background()
+	wk.importChannels(ctx, "ad")
+	chans, _ := wk.st.Channels()
+	c := chans[0]
+	c.Receives = []string{"news"}
+	wk.st.UpdateChannel(c, "ad", time.Now())
+	res, ok := wk.round(true)(ctx, nil, defaultSchedule(wk.cfg))
+	if !ok || !strings.Contains(res, "not sent") || len(w.posts) != 0 {
+		t.Fatalf("report: %q posts=%d", res, len(w.posts))
+	}
+	if s, _ := wk.st.State(); len(s.Notified) != 0 {
+		t.Fatal("news marked by a report that was not sent")
+	}
+	if _, ok := wk.round(false)(ctx, nil, defaultSchedule(wk.cfg)); !ok || len(w.posts) != 1 {
+		t.Fatalf("the next round did not tell the news: %d", len(w.posts))
+	}
+}
+
+// A failure notice goes out even when the round's own time ran out.
+func TestFailureNoticeAfterTimeout(t *testing.T) {
+	var got int
+	mm := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { got++; rw.Write([]byte("ok")) }))
+	defer mm.Close()
+	w := newWorld(t)
+	wk, _ := channelWorker(t, w)
+	kind, _ := notify.KindByName("mattermost")
+	sealed, _ := seal.SealBound(wk.key.PublicHex(), mm.URL+"/hooks/x", kind.Binding("webhook_url", notify.Values{}))
+	wk.st.CreateChannel(notify.Channel{Kind: "mattermost", Name: "mm", Enabled: true, Settings: map[string]string{},
+		Sealed: map[string]string{"webhook_url": sealed}, Receives: []string{"failures"}}, "ad", time.Now())
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	wk.failureNotice(dead, errFake("round: context deadline exceeded"))
+	if got != 1 {
+		t.Fatalf("notice not sent: %d", got)
+	}
+}

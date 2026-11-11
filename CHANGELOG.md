@@ -22,7 +22,10 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
   deliveries. **Import the environment's account** turns `ATUALIZA_MASTODON_*` into a channel
   that posts exactly what the bot posted (pinned by a golden test). While no channel exists, the
   environment's account is used as before; when channels exist but none takes the news, new
-  versions are held, not lost. The worker checks every stored value again before sending.
+  versions are held, not lost; when none takes the report, the report job does not run (the
+  next round tells the news). The report tells its news through the report channels: a version
+  that first shows up in the report round reaches only those. The worker checks every stored
+  value again before sending; failure notices go out even when the round ran out of time.
 
 ## 0.5.0 — 2026-11-11
 

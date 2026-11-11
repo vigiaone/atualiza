@@ -131,6 +131,10 @@ func (w *worker) round(report bool) jobs.Handler {
 		}
 		held := ""
 		if chans, web := w.channels(what); web {
+			if report && len(chans) == 0 {
+				// running it would mark the news as told; the next round tells them instead
+				return "no channel is set to receive the report: not sent", true
+			}
 			o.deliver = w.deliver(chans)
 			if !report && len(chans) == 0 {
 				// channels exist but none takes the news: hold them instead of marking them

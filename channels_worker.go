@@ -127,8 +127,11 @@ func (w *worker) sendTo(ctx context.Context, c channelOut, out outgoing) error {
 	case "mastodon":
 		parts := compose(out, mentionsOf(c.values.Str("mention", "")), c.values.Int("max_chars", 500), w.cfg.reportURL, t)
 		var ms []notify.Message
-		for _, p := range parts {
-			ms = append(ms, notify.Message{Subject: out.What, Text: strings.TrimLeft(p, "\n")})
+		at := w.now().Unix()
+		for i, p := range parts {
+			// a retry after an error that did post must not post twice
+			key := fmt.Sprintf("atualiza-%d-%s-%d-%d", c.ID, out.What, at, i)
+			ms = append(ms, notify.Message{Subject: out.What, Text: strings.TrimLeft(p, "\n"), Key: key})
 		}
 		if th, ok := c.tr.(notify.Threader); ok {
 			return th.Thread(ctx, ms)
@@ -172,8 +175,11 @@ func (w *worker) record(c notify.Channel, what string, err error) {
 	}
 }
 
-// failureNotice tells the channels that asked for it that a round failed.
-func (w *worker) failureNotice(ctx context.Context, err error) {
+// failureNotice tells the channels that asked for it that a round failed. It has its own
+// time: the round's may be what ran out.
+func (w *worker) failureNotice(_ context.Context, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
 	chans, web := w.channels("failures")
 	if !web {
 		return
