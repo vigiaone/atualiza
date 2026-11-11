@@ -274,7 +274,11 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	var notes []string
 	failed := 0
 	if c.sources["k8s"] {
-		k := &K8sRepo{HTTP: hc, GitLab: c.k8sGitLab, Project: c.k8sProject, Ref: c.k8sRef, Path: c.k8sPath, Token: c.k8sToken, UA: ua}
+		token := c.k8sToken
+		if t := c.hostTokens["gitlab@"+hostOf(c.k8sGitLab)]; t != "" {
+			token = t // saved on the page for that host
+		}
+		k := &K8sRepo{HTTP: hc, GitLab: c.k8sGitLab, Project: c.k8sProject, Ref: c.k8sRef, Path: c.k8sPath, Token: token, UA: ua}
 		it, err := k.Items(ctx)
 		if err != nil {
 			notes = append(notes, "k8s: "+err.Error())

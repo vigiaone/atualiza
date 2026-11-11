@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>atualiza · {{.T.tab_sources}}</title>
+<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/atualiza.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+{{$T := .T}}{{$csrf := .CSRF}}
+<section class="hero">
+  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <h1>{{$T.src_title_a}} <em>{{$T.src_title_b}}</em></h1>
+  <p class="lede">{{$T.src_lede}}</p>
+</section>
+
+{{template "subtabs" .}}
+
+{{if .Msg}}<div class="banner ok">{{index $T .Msg}}</div>{{end}}
+{{if .Err}}<div class="banner warn">{{index $T .Err}}</div>{{end}}
+
+<div class="cat"><h2><span class="pill src">{{$T.src_k8s}}</span> {{$T.src_git_title}}</h2><div class="rule"></div></div>
+<p class="small">{{$T.src_git_about}}</p>
+<div class="tiles">
+  <div class="tile"><div class="lab">{{$T.src_from}}</div><div class="val">{{if eq .Seen.GitOrigin "page"}}{{$T.src_from_page}}{{else if eq .Seen.GitOrigin "env"}}{{$T.src_from_env}}{{else}}—{{end}}</div></div>
+  <div class="tile"><div class="lab">{{$T.src_images}}</div><div class="val">{{.GitImages}}</div></div>
+  <div class="tile"><div class="lab">{{$T.col_status}}</div><div class="val">{{if .GitNote}}<span class="pill warn">{{$T.src_problem}}</span>{{else if .GitImages}}<span class="pill ok">ok</span>{{else}}—{{end}}</div></div>
+</div>
+{{if .GitNote}}<div class="banner warn">{{.GitNote}}</div>{{end}}
+<form class="card form{{if not .CanEdit}} readonly{{end}}" method="post" action="/settings/sources">
+  {{if .CanEdit}}{{$csrf}}{{end}}
+  <fieldset{{if not .CanEdit}} disabled{{end}}>
+  <div class="grid">
+    <div class="field full"><div class="checks"><label><input type="checkbox" name="enabled" value="1"{{if .Form.Enabled}} checked{{end}}> {{$T.src_git_on}}</label></div></div>
+    <div class="field"><label class="l" for="gitlab">{{$T.src_gitlab}}</label><input id="gitlab" name="gitlab" class="mono" value="{{.Form.GitLab}}" placeholder="https://gitlab.example.org" maxlength="200"></div>
+    <div class="field"><label class="l" for="project">{{$T.src_project}}</label><input id="project" name="project" class="mono" value="{{.Form.Project}}" placeholder="group/k8s-config" maxlength="200"></div>
+    <div class="field"><label class="l" for="ref">{{$T.src_ref}}</label><input id="ref" name="ref" class="mono" value="{{.Form.Ref}}" placeholder="main" maxlength="200"></div>
+    <div class="field"><label class="l" for="path">{{$T.src_path}}</label><input id="path" name="path" class="mono" value="{{.Form.Path}}" placeholder="apps" maxlength="200"><div class="hint">{{$T.src_path_hint}}</div></div>
+  </div>
+  </fieldset>
+  {{if .CanEdit}}<div class="actions"><button type="submit">{{$T.cred_save}}</button><span class="small">{{$T.src_token_hint}}</span></div>{{end}}
+</form>
+
+<div class="cat"><h2><span class="pill src">{{$T.src_ssh}}</span> {{$T.src_ssh_title}}</h2><div class="rule"></div></div>
+<p class="small">{{$T.src_ssh_about}}</p>
+<div class="card">
+{{if .SSH}}
+<table>
+  <thead><tr><th>{{$T.src_host}}</th><th>{{$T.src_address}}</th><th>{{$T.src_images}}</th><th>{{$T.col_status}}</th></tr></thead>
+  <tbody>{{range .SSH}}<tr><td><b>{{.Name}}</b></td><td class="mono small">{{.User}}@{{.Addr}}</td><td class="v">{{.Images}}</td><td>{{if .Note}}<span class="pill warn">{{.Note}}</span>{{else if .Images}}<span class="pill ok">ok</span>{{else}}—{{end}}</td></tr>{{end}}</tbody>
+</table>
+{{else}}<p class="empty">{{$T.src_ssh_none}}</p>{{end}}
+</div>
+
+<div class="cat"><h2><span class="pill src">{{$T.src_kube}}</span> {{$T.src_kube_title}}</h2><div class="rule"></div></div>
+<div class="card prose"><p>{{$T.src_kube_soon}}</p></div>
+
+{{template "foot" .}}
+</div>
+</body>
+</html>

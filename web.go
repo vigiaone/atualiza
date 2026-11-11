@@ -163,6 +163,7 @@ func (s *server) routes() http.Handler {
 	s.settingsRoutes(mux)
 	s.credentialRoutes(mux)
 	s.notificationRoutes(mux)
+	s.sourceRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	return securityHeaders(mux)

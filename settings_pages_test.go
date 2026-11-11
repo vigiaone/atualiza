@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,5 +111,46 @@ func TestNotificationsPage(t *testing.T) {
 	js, _ := st.Jobs(5)
 	if len(js) != 1 || js[0].Kind != "test_channel" || js[0].UniqueKey != "test@ch1" {
 		t.Fatalf("test job: %+v", js)
+	}
+}
+
+// Sources: the worker tells the page what it uses; admins set the Git source, which then
+// wins over the environment and uses the GitLab credential of its host.
+func TestSourcesPage(t *testing.T) {
+	ts, dir, _ := monitorsServer(t)
+	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
+	st, _ := openStore(filepath.Join(dir, "atualiza.db"), false)
+	st.putJSON(st.db, "sources_seen", sourcesSeen{GitOrigin: "env", Git: GitSource{Enabled: true, GitLab: "https://gitlab.example", Project: "g/k8s", Ref: "main", Path: "apps"},
+		SSH: []Target{{Name: "sierra", Addr: "sierra.example:44400", User: "atualiza"}}})
+	st.SaveReport(Report{Items: []Item{{Source: "ssh", Where: "sierra/vm1", Image: "a", Tag: "1"}, {Source: "k8s", Where: "app", Image: "b", Tag: "2"}},
+		Notes: []string{"sierra: busy: an earlier probe is still running"}})
+	st.Close()
+	code, body := get(t, vi, ts.URL+"/settings/sources")
+	if code != 200 || !strings.Contains(body, "in the environment") || !strings.Contains(body, `value="g/k8s"`) || !strings.Contains(body, "busy: an earlier probe") {
+		t.Fatalf("sources page: %d\n%s", code, body)
+	}
+	bad := url.Values{"enabled": {"1"}, "gitlab": {"http://x"}, "project": {"g/k"}, "ref": {"main"}, "path": {"apps"}}
+	if code, _ := post(t, ad, ts.URL+"/settings/sources", bad); code != 422 {
+		t.Fatalf("bad source: %d", code)
+	}
+	trav := url.Values{"enabled": {"1"}, "gitlab": {"https://gitlab.example"}, "project": {"g/k"}, "ref": {"main"}, "path": {"../etc"}}
+	if code, _ := post(t, ad, ts.URL+"/settings/sources", trav); code != 422 {
+		t.Fatalf("path with ..: %d", code)
+	}
+	good := url.Values{"enabled": {"1"}, "gitlab": {"https://git.other.example/"}, "project": {"ops/cluster"}, "ref": {"prod"}, "path": {"apps"}}
+	if code, _ := post(t, vi, ts.URL+"/settings/sources", good); code != 403 {
+		t.Fatalf("viewer saved: %d", code)
+	}
+	if code, body := post(t, ad, ts.URL+"/settings/sources", good); code != 200 || !strings.Contains(body, "Source saved") {
+		t.Fatalf("save: %d", code)
+	}
+	st, _ = openStore(filepath.Join(dir, "atualiza.db"), true)
+	defer st.Close()
+	c := withPageSources(&config{sources: map[string]bool{"ssh": true}}, st)
+	if !c.sources["k8s"] || c.k8sGitLab != "https://git.other.example" || c.k8sProject != "ops/cluster" || c.k8sRef != "prod" {
+		t.Fatalf("applied: %+v", c)
+	}
+	if svcs := servicesFor("", "", c); !slices.Contains(svcs, "gitlab@git.other.example") {
+		t.Fatalf("no credential slot for the Git source's host: %v", svcs)
 	}
 }

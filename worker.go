@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
@@ -90,6 +91,7 @@ func (w *worker) runner() *jobs.Runner {
 				}
 			}
 			w.withCredentials(w.services()) // report what is in use, for the page
+			w.publishSources()
 		},
 		Handlers: map[string]jobs.Handler{
 			"round":  w.round(false),
@@ -123,7 +125,7 @@ func (w *worker) round(report bool) jobs.Handler {
 	return func(ctx context.Context, _ *jobs.Job, sc jobs.Schedule) (string, bool) {
 		ctx, cancel := context.WithTimeout(ctx, roundLimit)
 		defer cancel()
-		c := w.withCredentials(w.services())
+		c := withPageSources(w.withCredentials(w.services()), w.st)
 		o := roundOpts{forceReport: report, mute: sc.Muted(w.now())}
 		what := "news"
 		if report {
@@ -154,10 +156,20 @@ func (w *worker) round(report bool) jobs.Handler {
 
 // services: the credentials the page offers for this configuration: github, dockerhub
 // and a slot per GitLab/Forgejo host the rules and watch files name.
-func (w *worker) services() []string { return servicesFromFiles(w.cfg.rulesFile, w.cfg.watchFile) }
+func (w *worker) services() []string {
+	return servicesFor(w.cfg.rulesFile, w.cfg.watchFile, withPageSources(w.cfg, w.st))
+}
 
 // servicesFromFiles: the operator's files only (web monitors are looked up without host
 // tokens). The page and the worker read the same files.
+func servicesFor(rulesFile, watchFile string, c *config) []string {
+	out := servicesFromFiles(rulesFile, watchFile)
+	if h := hostOf(c.k8sGitLab); c.sources["k8s"] && h != "" && !slices.Contains(out, "gitlab@"+h) {
+		out = append(out, "gitlab@"+h) // the Kubernetes manifests' GitLab
+	}
+	return out
+}
+
 func servicesFromFiles(rulesFile, watchFile string) []string {
 	rules, _ := loadRules(rulesFile)
 	var watches []Watch

@@ -71,7 +71,8 @@ func (k *K8sRepo) fetch(ctx context.Context) (map[string]string, error) {
 	}
 	req.Header.Set("User-Agent", k.UA)
 	if k.Token != "" {
-		req.Header.Set("PRIVATE-TOKEN", k.Token)
+		// Authorization (not PRIVATE-TOKEN): Go drops it if a redirect leaves the host
+		req.Header.Set("Authorization", "Bearer "+k.Token)
 	}
 	resp, err := k.HTTP.Do(req)
 	if err != nil {
