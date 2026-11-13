@@ -36,6 +36,15 @@ Each round also writes `report.json` with everything it saw, and `atualiza serve
 table, behind a sign-in on the Mastodon instance that only some roles pass. When a message would
 be longer than 1200 characters it carries the first lines and a link to that page.
 
+## Contents
+
+- [Adding and removing what is watched](#adding-and-removing-what-is-watched)
+- [Install](#install)
+- [Architecture](#architecture)
+- [Testing and security](#testing-and-security)
+- [Bot account](#bot-account)
+- [License](#license)
+
 ## Adding and removing what is watched
 
 Most of it needs nothing: a new app in the Kubernetes repository or a new container on a host shows
