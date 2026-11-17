@@ -56,6 +56,16 @@ Sample data, from a local instance.
 | [![Schedule](docs/screenshots/settings.png)](docs/screenshots/settings.png)<br>**Settings → Schedule**: how often, the daily report, holding alerts, run now | [![Notifications](docs/screenshots/notifications.png)](docs/screenshots/notifications.png)<br>**Settings → Notifications**: Mastodon, Mattermost and e-mail channels |
 | [![Sources](docs/screenshots/sources.png)](docs/screenshots/sources.png)<br>**Settings → Sources**: where the rounds look | [![Credentials](docs/screenshots/credentials.png)](docs/screenshots/credentials.png)<br>**Settings → Credentials**: optional upstream tokens, sealed for the worker |
 
+### Dark mode
+
+The pages follow the system's light or dark setting.
+
+| | |
+|---|---|
+| [![Report, dark](docs/screenshots/main-dark.png)](docs/screenshots/main-dark.png)<br>**Report** | [![Monitors, dark](docs/screenshots/monitors-dark.png)](docs/screenshots/monitors-dark.png)<br>**Monitors** |
+| [![Schedule, dark](docs/screenshots/settings-dark.png)](docs/screenshots/settings-dark.png)<br>**Settings → Schedule** | [![Notifications, dark](docs/screenshots/notifications-dark.png)](docs/screenshots/notifications-dark.png)<br>**Settings → Notifications** |
+| [![Sources, dark](docs/screenshots/sources-dark.png)](docs/screenshots/sources-dark.png)<br>**Settings → Sources** | [![Credentials, dark](docs/screenshots/credentials-dark.png)](docs/screenshots/credentials-dark.png)<br>**Settings → Credentials** |
+
 ## Adding and removing what is watched
 
 Most of it needs nothing: a new app in the Kubernetes repository or a new container on a host shows
