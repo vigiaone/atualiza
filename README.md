@@ -38,12 +38,23 @@ be longer than 1200 characters it carries the first lines and a link to that pag
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Adding and removing what is watched](#adding-and-removing-what-is-watched)
 - [Install](#install)
 - [Architecture](#architecture)
 - [Testing and security](#testing-and-security)
 - [Bot account](#bot-account)
 - [License](#license)
+
+## Screenshots
+
+Sample data, from a local instance.
+
+| | |
+|---|---|
+| [![Report](docs/screenshots/main.png)](docs/screenshots/main.png)<br>**Report**: what is behind, jump size, stateful apps and where each image runs | [![Monitors](docs/screenshots/monitors.png)](docs/screenshots/monitors.png)<br>**Monitors**: software you run outside containers, and comparison rules, added on the page |
+| [![Schedule](docs/screenshots/settings.png)](docs/screenshots/settings.png)<br>**Settings → Schedule**: how often, the daily report, holding alerts, run now | [![Notifications](docs/screenshots/notifications.png)](docs/screenshots/notifications.png)<br>**Settings → Notifications**: Mastodon, Mattermost and e-mail channels |
+| [![Sources](docs/screenshots/sources.png)](docs/screenshots/sources.png)<br>**Settings → Sources**: where the rounds look | [![Credentials](docs/screenshots/credentials.png)](docs/screenshots/credentials.png)<br>**Settings → Credentials**: optional upstream tokens, sealed for the worker |
 
 ## Adding and removing what is watched
 
