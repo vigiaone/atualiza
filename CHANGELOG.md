@@ -3,6 +3,23 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.8.0 — 2026-11-20
+
+- **CI job containers can be left out.** A runner starts containers for other people's
+  pipelines, and they showed up in the report and the messages as if they were your apps (a
+  `devkitpro/devkitppc` from someone's Forgejo Actions job, for one). A new line in the targets
+  file, `skip <target>/<guest> [container-glob ...]`, leaves out every container on that guest,
+  or only those whose name matches a glob, like `runner-*-project-*-concurrent-*` (GitLab
+  Runner) or `FORGEJO-ACTIONS-TASK-*` (Forgejo Runner); `-` as the guest is the host itself.
+  They are dropped before anything is compared, so they never reach the report, the state or
+  the messages, while the runner's own container stays watched. The README has the globs for
+  each runner.
+- Each round logs how many containers it left out on each guest, and Settings → Sources lists
+  the skip lines.
+- A skip line that names an unknown target, has a bad glob or repeats a guest stops the round
+  with the line number. Existing targets files work unchanged; `skip` can no longer be the name
+  of a target.
+
 ## 0.7.4 — 2026-11-11
 
 - Notifications: Microsoft Teams shows among the coming channel kinds (open/gcn/goweb 0.5.1).

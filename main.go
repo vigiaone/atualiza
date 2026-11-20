@@ -291,7 +291,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		if err != nil {
 			return "", err
 		}
-		targets, err := parseTargets(f)
+		targets, skips, err := parseTargetsFile(f)
 		f.Close()
 		if err != nil {
 			return "", err
@@ -304,6 +304,12 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		it, n := p.Items(ctx)
 		if len(it) == 0 && len(targets) > 0 {
 			failed++
+		}
+		if len(skips) > 0 {
+			// CI job containers and the like: gone before classification, report, state and messages
+			var skipped map[string]int
+			it, skipped = applySkips(it, skips)
+			log.Printf("ssh: %s", skipSummary(skipped))
 		}
 		items, notes = append(items, it...), append(notes, n...)
 	}

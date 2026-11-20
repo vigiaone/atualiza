@@ -10,7 +10,7 @@ import (
 )
 
 // Settings → Sources: where the rounds look. Git (Kubernetes manifests) can be set here;
-// the SSH targets are listed with how the last round went; kubeconfig comes in 0.8.
+// the SSH targets (and their skip lines) are listed with how the last round went; kubeconfig comes later.
 
 type sshRow struct {
 	Target

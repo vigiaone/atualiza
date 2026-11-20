@@ -54,6 +54,15 @@
 </table>
 {{else}}<p class="empty">{{$T.src_ssh_none}}</p>{{end}}
 </div>
+{{if .Seen.Skips}}
+<p class="small">{{$T.src_skip_about}}</p>
+<div class="card">
+<table>
+  <thead><tr><th>{{$T.src_skip_where}}</th><th>{{$T.src_skip_ctrs}}</th></tr></thead>
+  <tbody>{{range .Seen.Skips}}<tr><td class="mono small">{{.Target}}/{{.Guest}}</td><td class="mono small">{{if .Globs}}{{range $i, $g := .Globs}}{{if $i}} {{end}}{{$g}}{{end}}{{else}}{{$T.src_skip_all}}{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
 
 <div class="cat"><h2><span class="pill src src-kube">{{$T.src_kube}}</span> {{$T.src_kube_title}}</h2><div class="rule"></div></div>
 <div class="card prose"><p>{{$T.src_kube_soon}}</p></div>

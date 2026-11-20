@@ -76,6 +76,7 @@ up in the next round. The rest is one line of text:
 | watch a new host | add `name address[:port]` to the targets file and install the probe there |
 | watch software that isn't a container (a package, an appliance, an omnibus) | add a line to the watch file |
 | stop watching an image | `pattern ignore` in the rules file |
+| leave out containers that aren't yours (CI job containers on a runner) | `skip target/guest [container-glob ...]` in the targets file, see [below](#ci-runners-leaving-out-job-containers) |
 | point an image at its real releases | `pattern github owner/repo` (or `hub`, `gitea`, `gitlab`) in the rules file |
 | compare your own build of someone else's app | `pattern build github owner/repo` in the rules file |
 
@@ -84,6 +85,51 @@ matching rule wins.
 
 The watch file takes the current version either written down (update the line when you upgrade)
 or read on every round from a JSON endpoint, like `json:https://tube.example.org/api/v1/config#serverVersion`.
+
+### CI runners: leaving out job containers
+
+A CI runner starts containers for other people's pipelines, with whatever image their job asks
+for. The probe sees them like any other container, so without help they show up in the report
+and the messages as if they were your apps. A `skip` line in the targets file leaves them out of
+every round, before anything is compared, reported, remembered or sent:
+
+```
+skip <target>/<guest> [container-glob ...]
+```
+
+- `<target>` is a name defined in the same file (above or below the line); `<guest>` is the LXC
+  or VM name the Proxmox node shows (what the report shows after the `/`), or `-` for the host
+  itself.
+- With no glob, every container there is left out. With globs, only the containers whose name
+  matches one of them ([`path.Match`](https://pkg.go.dev/path#Match): `*`, `?`, `[a-z]`).
+- An unknown target, a bad glob or two lines for the same guest stop the round with the line
+  number. `skip` is no longer usable as a target name.
+- Each round logs how many containers were left out on each guest; Settings → Sources lists
+  the skip lines.
+
+Prefer globs to skipping the whole guest: the runner's own container (`gitlab/gitlab-runner`,
+`code.forgejo.org/forgejo/runner`) and anything else you run there stay watched. The names the
+runners give their job containers:
+
+| Runner | Job container names | Glob |
+|---|---|---|
+| GitLab Runner, Docker executor | `runner-<token>-project-<id>-concurrent-<n>-<random>-<suffix>`, the suffix telling the container's role (e.g. `...-predefined`, or a service such as `...-postgres-0`) | `runner-*-project-*-concurrent-*` |
+| Forgejo Runner | `FORGEJO-ACTIONS-TASK-<task>_WORKFLOW-<hash>_JOB-<job>`; service containers start with the same prefix | `FORGEJO-ACTIONS-TASK-*` |
+| Gitea act_runner | `GITEA-ACTIONS-TASK-<task>_WORKFLOW-<hash>_JOB-<job>` | `GITEA-ACTIONS-TASK-*` |
+
+(From the runners' sources: `ProjectUniqueName` and `makeContainerName` in gitlab-runner,
+`ContainerNamePrefix` in forgejo/runner and gitea/act_runner.) Neither glob matches the runner's
+own container, named `gitlab-runner` or `forgejo-runner` in the usual setups. For example:
+
+```
+pve1   pve1.example.org:44400   atualiza
+skip pve1/gitlab-runner   runner-*-project-*-concurrent-*
+skip pve1/forgejo-runner  FORGEJO-ACTIONS-TASK-* GITEA-ACTIONS-TASK-*
+skip pve1/-               runner-*-project-*-concurrent-*    # a runner on the node itself
+```
+
+A runner that keeps its jobs inside its own Docker-in-Docker container needs no line: the probe
+only sees the `docker:dind` container, which is yours.
 
 ## Install
 

@@ -95,11 +95,12 @@ func hostOf(base string) string {
 }
 
 // sourcesSeen is what the worker tells the page about its sources (nothing secret): the
-// Git source in use (from the page or the environment) and the SSH targets.
+// Git source in use (from the page or the environment), the SSH targets and their skip lines.
 type sourcesSeen struct {
 	Git       GitSource `json:"git"`
 	GitOrigin string    `json:"git_origin"` // page | env | none
 	SSH       []Target  `json:"ssh"`
+	Skips     []Skip    `json:"skips,omitempty"` // skip lines of the targets file
 }
 
 func (w *worker) publishSources() {
@@ -114,7 +115,7 @@ func (w *worker) publishSources() {
 	}
 	if c.sources["ssh"] && c.sshTargets != "" {
 		if f, err := os.Open(filepath.Clean(c.sshTargets)); err == nil { // #nosec G304 -- operator's configuration
-			seen.SSH, _ = parseTargets(f)
+			seen.SSH, seen.Skips, _ = parseTargetsFile(f)
 			f.Close()
 		}
 	}

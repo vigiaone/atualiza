@@ -2,3 +2,7 @@
 # A Proxmox node also reports the containers inside its running LXCs and VMs.
 pve1          pve1.example.org:22
 mail          203.0.113.5:44400
+
+# Containers to leave out (CI job containers on a runner): skip <target>/<guest> [container-glob ...]
+# guest is the LXC/VM name as Proxmox shows it, or - for the host itself; no glob = every container.
+skip pve1/ci-runner   runner-*-project-*-concurrent-*   FORGEJO-ACTIONS-TASK-*   GITEA-ACTIONS-TASK-*

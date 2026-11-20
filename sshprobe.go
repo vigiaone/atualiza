@@ -8,7 +8,9 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -29,8 +31,62 @@ type Target struct {
 	Name, Addr, User string
 }
 
+// Skip leaves containers of one guest (or of the host itself) out of every round:
+// the job containers a CI runner starts for other people's pipelines. In the
+// targets file, after or before the target it names:
+//
+//	skip <target>/<guest> [container-glob ...]
+//	skip pve1/ci-runner                          every container on that guest
+//	skip pve1/gitlab-runner runner-*-project-*   only the containers whose name matches
+//	skip mail/- FORGEJO-ACTIONS-TASK-*           "-" is the host itself
+//
+// The globs are path.Match patterns on the container name. "skip" is therefore not
+// a target name.
+type Skip struct {
+	Target string   `json:"target"`
+	Guest  string   `json:"guest"`           // "-": the host itself
+	Globs  []string `json:"globs,omitempty"` // none: every container
+}
+
+// Where is the Item.Where of the containers it covers: "target" or "target/guest".
+func (s Skip) Where() string {
+	if s.Guest == "-" {
+		return s.Target
+	}
+	return s.Target + "/" + s.Guest
+}
+
+// covers: the container named ctr runs where this skip applies and matches it.
+func (s Skip) covers(where, ctr string) bool {
+	if where != s.Where() {
+		return false
+	}
+	if len(s.Globs) == 0 {
+		return true
+	}
+	for _, g := range s.Globs {
+		if ok, _ := path.Match(g, ctr); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func parseTargets(rd io.Reader) ([]Target, error) {
+	ts, _, err := parseTargetsFile(rd)
+	return ts, err
+}
+
+// parseTargetsFile reads the targets and the skip lines. A skip may name a target
+// defined further down; one that names no target at all is an error.
+func parseTargetsFile(rd io.Reader) ([]Target, []Skip, error) {
 	var out []Target
+	type pending struct {
+		Skip
+		line int
+	}
+	var skips []pending
+	names := map[string]bool{}
 	sc := bufio.NewScanner(rd)
 	for n := 1; sc.Scan(); n++ {
 		line, _, _ := strings.Cut(sc.Text(), "#")
@@ -38,8 +94,16 @@ func parseTargets(rd io.Reader) ([]Target, error) {
 		if len(f) == 0 {
 			continue
 		}
+		if f[0] == "skip" {
+			s, err := parseSkip(f[1:])
+			if err != nil {
+				return nil, nil, fmt.Errorf("targets line %d: %w", n, err)
+			}
+			skips = append(skips, pending{s, n})
+			continue
+		}
 		if len(f) < 2 || len(f) > 3 {
-			return nil, fmt.Errorf("targets line %d: name address[:port] [user]", n)
+			return nil, nil, fmt.Errorf("targets line %d: name address[:port] [user]", n)
 		}
 		t := Target{Name: f[0], Addr: f[1], User: "root"}
 		if len(f) == 3 {
@@ -48,9 +112,89 @@ func parseTargets(rd io.Reader) ([]Target, error) {
 		if _, _, err := net.SplitHostPort(t.Addr); err != nil {
 			t.Addr = net.JoinHostPort(t.Addr, "22")
 		}
+		names[t.Name] = true
 		out = append(out, t)
 	}
-	return out, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, nil, err
+	}
+	var list []Skip
+	seen := map[string]int{}
+	for _, s := range skips {
+		if !names[s.Target] {
+			return nil, nil, fmt.Errorf("targets line %d: skip names %q, which is not a target", s.line, s.Target)
+		}
+		if first, dup := seen[s.Where()]; dup {
+			return nil, nil, fmt.Errorf("targets line %d: %s/%s already skipped on line %d (put the globs on one line)", s.line, s.Target, s.Guest, first)
+		}
+		seen[s.Where()] = s.line
+		list = append(list, s.Skip)
+	}
+	return out, list, nil
+}
+
+// parseSkip: "<target>/<guest> [container-glob ...]", what follows the word skip.
+func parseSkip(f []string) (Skip, error) {
+	const form = "skip <target>/<guest> [container-glob ...] (guest - for the host itself)"
+	if len(f) == 0 {
+		return Skip{}, fmt.Errorf("%s", form)
+	}
+	target, guest, ok := strings.Cut(f[0], "/")
+	if !ok || target == "" || guest == "" || strings.Contains(guest, "/") {
+		return Skip{}, fmt.Errorf("%q: %s", f[0], form)
+	}
+	s := Skip{Target: target, Guest: guest}
+	for _, g := range f[1:] {
+		if _, err := path.Match(g, ""); err != nil {
+			return Skip{}, fmt.Errorf("container glob %q: %w", g, err)
+		}
+		s.Globs = append(s.Globs, g)
+	}
+	return s, nil
+}
+
+// applySkips drops the probe's items that a skip covers, before anything else sees
+// them (classification, the report, the state, the messages). skipped counts them
+// by where they ran.
+func applySkips(items []Item, skips []Skip) (kept []Item, skipped map[string]int) {
+	skipped = map[string]int{}
+	for _, it := range items {
+		drop := false
+		if it.Source == "ssh" {
+			for _, s := range skips {
+				if s.covers(it.Where, it.Container) {
+					drop = true
+					break
+				}
+			}
+		}
+		if drop {
+			skipped[it.Where]++
+			continue
+		}
+		kept = append(kept, it)
+	}
+	return kept, skipped
+}
+
+// skipSummary: "5 containers skipped (pve1/ci-runner 3, pve2/runner 2)", for the log.
+func skipSummary(skipped map[string]int) string {
+	wheres := make([]string, 0, len(skipped))
+	total := 0
+	for w, n := range skipped {
+		wheres = append(wheres, w)
+		total += n
+	}
+	sort.Strings(wheres)
+	parts := make([]string, len(wheres))
+	for i, w := range wheres {
+		parts[i] = fmt.Sprintf("%s %d", w, skipped[w])
+	}
+	s := fmt.Sprintf("%d containers skipped", total)
+	if len(parts) > 0 {
+		s += " (" + strings.Join(parts, ", ") + ")"
+	}
+	return s
 }
 
 // SSHProbe runs the probe on every target, a few at a time.

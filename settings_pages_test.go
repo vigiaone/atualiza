@@ -121,13 +121,17 @@ func TestSourcesPage(t *testing.T) {
 	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
 	st, _ := openStore(filepath.Join(dir, "atualiza.db"), false)
 	st.putJSON(st.db, "sources_seen", sourcesSeen{GitOrigin: "env", Git: GitSource{Enabled: true, GitLab: "https://gitlab.example", Project: "g/k8s", Ref: "main", Path: "apps"},
-		SSH: []Target{{Name: "sierra", Addr: "sierra.example:44400", User: "atualiza"}}})
+		SSH:   []Target{{Name: "sierra", Addr: "sierra.example:44400", User: "atualiza"}},
+		Skips: []Skip{{Target: "sierra", Guest: "ci-runner"}, {Target: "sierra", Guest: "-", Globs: []string{"runner-*-project-*", "FORGEJO-ACTIONS-TASK-*"}}}})
 	st.SaveReport(Report{Items: []Item{{Source: "ssh", Where: "sierra/vm1", Image: "a", Tag: "1"}, {Source: "k8s", Where: "app", Image: "b", Tag: "2"}},
 		Notes: []string{"sierra: busy: an earlier probe is still running"}})
 	st.Close()
 	code, body := get(t, vi, ts.URL+"/settings/sources")
 	if code != 200 || !strings.Contains(body, "in the environment") || !strings.Contains(body, `value="g/k8s"`) || !strings.Contains(body, "busy: an earlier probe") {
 		t.Fatalf("sources page: %d\n%s", code, body)
+	}
+	if !strings.Contains(body, "sierra/ci-runner") || !strings.Contains(body, "runner-*-project-* FORGEJO-ACTIONS-TASK-*") || !strings.Contains(body, ">all<") {
+		t.Errorf("skip lines not on the sources page:\n%s", body)
 	}
 	bad := url.Values{"enabled": {"1"}, "gitlab": {"http://x"}, "project": {"g/k"}, "ref": {"main"}, "path": {"apps"}}
 	if code, _ := post(t, ad, ts.URL+"/settings/sources", bad); code != 422 {
