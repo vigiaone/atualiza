@@ -79,6 +79,7 @@ up in the next round. The rest is one line of text:
 | leave out containers that aren't yours (CI job containers on a runner) | `skip target/guest [container-glob ...]` in the targets file, see [below](#ci-runners-leaving-out-job-containers) |
 | point an image at its real releases | `pattern github owner/repo` (or `hub`, `gitea`, `gitlab`) in the rules file |
 | compare your own build of someone else's app | `pattern build github owner/repo` in the rules file |
+| watch a chart installed by a HelmChart (RKE2/k3s) | `helm/<chart> helm https://charts.example.org\|<chart>` in the rules file (or a GitHub repo whose tags are the chart's versions) |
 
 See [`examples/`](examples/) for the three files. Patterns ending in `*` match a prefix; the first
 matching rule wins.

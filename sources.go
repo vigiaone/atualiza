@@ -35,7 +35,9 @@ type Item struct {
 var infraRE = regexp.MustCompile(`(^|/)(redis|memcached|valkey|nginx|busybox|postgres|mariadb|mysql|mongo|rabbitmq|minio|clamav|imaginary|coturn|solr|elasticsearch|opensearch|meilisearch|pictrs|alpine|curlimages)(:|@|$)`)
 
 var dbRE = regexp.MustCompile(`(?i)image:\s*\S*(postgres|mariadb|mysql|mongo)\S*|DATABASE_UR[LI]|DATASOURCE|POSTGRESDB|DB_HOST|POSTGRES_HOST|MYSQL_HOST|MONGO_URI|MONGODB_URI`)
-var imageRE = regexp.MustCompile(`image:\s*['"]?([^\s'"]+)`)
+
+// [ \t]*, not \s*: an "image:" block (Helm values) must not swallow the next line
+var imageRE = regexp.MustCompile(`image:[ \t]*['"]?([^\s'"]+)`)
 var nsRE = regexp.MustCompile(`namespace:\s*([a-z0-9-]+)`)
 
 // --- k8s: manifests in a GitLab repository --------------------------------------
@@ -168,9 +170,51 @@ func k8sItems(files map[string]string) []Item {
 			out = append(out, Item{Source: "k8s", Where: app, Namespace: ns, Image: name, Tag: tg,
 				Data: strings.Join(data, ","), Infra: infraRE.MatchString(img)})
 		}
+		out = append(out, helmChartItems(app, ns, dep)...)
 	}
 	return out
 }
+
+// helmPrefix names the items that are Helm charts, not images ("helm/falco").
+const helmPrefix = "helm/"
+
+var (
+	helmKindRE    = regexp.MustCompile(`(?m)^kind:\s*HelmChart\s*$`)
+	helmChartRE   = regexp.MustCompile(`(?m)^  chart:\s*['"]?([^\s'"]+)`)
+	helmVersionRE = regexp.MustCompile(`(?m)^  version:\s*['"]?([^\s'"]+)`)
+)
+
+// helmChartItems: one item per HelmChart (the RKE2/k3s helm-controller kind) in a
+// deployment.yaml. The chart's version is pinned in spec, two spaces in, and there is
+// no image line to read: without this, an app installed from a chart is never checked.
+func helmChartItems(app, ns, dep string) []Item {
+	var out []Item
+	for _, doc := range strings.Split(dep, "\n---") {
+		if !helmKindRE.MatchString(doc) {
+			continue
+		}
+		spec := doc
+		if i := strings.Index(doc, "\nspec:"); i >= 0 {
+			spec = doc[i:]
+		}
+		m := helmChartRE.FindStringSubmatch(spec)
+		if m == nil {
+			continue
+		}
+		chart := m[1][strings.LastIndex(m[1], "/")+1:]
+		v := ""
+		if mv := helmVersionRE.FindStringSubmatch(spec); mv != nil {
+			v = mv[1]
+		}
+		if t := helmTargetNSRE.FindStringSubmatch(spec); t != nil {
+			ns = t[1]
+		}
+		out = append(out, Item{Source: "k8s", Where: app, Namespace: ns, Image: helmPrefix + chart, Tag: v})
+	}
+	return out
+}
+
+var helmTargetNSRE = regexp.MustCompile(`(?m)^  targetNamespace:\s*([a-z0-9-]+)`)
 
 // --- ssh: what the probe on each host reports -------------------------------------
 

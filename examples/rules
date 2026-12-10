@@ -4,6 +4,10 @@
 ghcr.io/techarohq/anubis                 github       TecharoHQ/anubis
 lscr.io/linuxserver/*                    hub          linuxserver/{name}
 codeberg.org/forgejo/forgejo             gitea        https://codeberg.org|forgejo/forgejo
+# a HelmChart (RKE2/k3s helm-controller) in a deployment.yaml shows up as helm/<chart>;
+# its versions come from the chart repository's index.yaml
+helm/falco                               helm         https://falcosecurity.github.io/charts|falco
+helm/gateway-helm                        github       envoyproxy/gateway
 registry.example.org/images/elk          build        github elk-zone/elk
 registry.example.org/*                   custom
 excalidraw/excalidraw                    latest-only

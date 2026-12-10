@@ -31,6 +31,7 @@ import (
 //	registry.example.org/images/elk build   github elk-zone/elk
 //	registry.example.org/*          custom
 //	excalidraw/excalidraw           latest-only
+//	helm/falco                      helm    https://falcosecurity.github.io/charts|falco
 //	busybox                         ignore
 //
 // "build" is our own image of someone else's app: compared by base version
@@ -38,7 +39,7 @@ import (
 // "ignore" leaves the image out of the round altogether.
 type Rule struct {
 	Pattern string
-	Kind    string // github | hub | gitea | gitlab | build | custom | latest-only | ignore
+	Kind    string // github | hub | gitea | gitlab | helm | build | custom | latest-only | ignore
 	Target  string
 	Build   string // for kind build: the source kind (github, hub, gitea, gitlab)
 	// Web: added on the page, not by the operator: looked up without the saved host
@@ -67,7 +68,7 @@ func parseRules(rd io.Reader) ([]Rule, error) {
 			r.Kind = f[1]
 		}
 		switch r.Kind {
-		case "github", "hub", "gitea", "gitlab":
+		case "github", "hub", "gitea", "gitlab", "helm":
 			if len(f) != 3 {
 				return nil, fmt.Errorf("rules line %d: %s needs one target", n, r.Kind)
 			}
@@ -86,6 +87,9 @@ func parseRules(rd io.Reader) ([]Rule, error) {
 		}
 		if (r.Kind == "gitea" || r.Kind == "gitlab" || r.Build == "gitea" || r.Build == "gitlab") && !strings.Contains(r.Target, "|") {
 			return nil, fmt.Errorf("rules line %d: %s target is base-url|owner/repo", n, r.Kind)
+		}
+		if r.Kind == "helm" && !strings.Contains(r.Target, "|") {
+			return nil, fmt.Errorf("rules line %d: helm target is repo-url|chart", n)
 		}
 		out = append(out, r)
 	}
@@ -359,6 +363,12 @@ func (u *Upstream) fetchTags(ctx context.Context, kind, target string) ([]string
 		case "gitlab":
 			base, repo, _ := strings.Cut(target, "|")
 			return u.gitlabTags(ctx, base, repo)
+		case "helm":
+			base, chart, _ := strings.Cut(target, "|")
+			if !strings.HasPrefix(base, "https://") || !chartNameRE.MatchString(chart) {
+				return nil, fmt.Errorf("bad helm source %q", target)
+			}
+			return u.helmTags(ctx, base, chart)
 		}
 		return nil, fmt.Errorf("unknown source %q", kind)
 	}
@@ -487,7 +497,7 @@ func (u *Upstream) Check(ctx context.Context, rules []Rule, name, cur string) Ve
 	if r.Kind == "github" && (err == nil && len(tags) == 0 || errors.Is(err, errNotFound)) && !strings.Contains(name, ".") {
 		tags, err = u.Tags(ctx, "hub", name)
 	}
-	if errors.Is(err, errNotFound) && r.Kind == "hub" {
+	if errors.Is(err, errNotFound) && r.Kind == "hub" && !strings.HasPrefix(name, helmPrefix) {
 		return Verdict{Status: StLocal} // built on the host ("pwgen:local")
 	}
 	if err != nil {
@@ -497,3 +507,66 @@ func (u *Upstream) Check(ctx context.Context, rules []Rule, name, cur string) Ve
 }
 
 func parseRulesString(s string) ([]Rule, error) { return parseRules(strings.NewReader(s)) }
+
+// chartNameRE: a Helm chart name, as it appears in a repository index.
+var chartNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
+
+// helmTags: every version of a chart in a Helm repository's index.yaml, newest first.
+// The index is read line by line (helm writes it with a fixed layout: entry names at two
+// spaces, chart fields at four), so no YAML library is needed; GitHub releases are not
+// used because a repository of many charts pushes a chart's releases off the first page.
+func (u *Upstream) helmTags(ctx context.Context, base, chart string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+"/index.yaml", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", u.UserAgent)
+	resp, err := u.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s/index.yaml: status %d", base, resp.StatusCode)
+	}
+	return helmIndexVersions(io.LimitReader(resp.Body, 64<<20), chart)
+}
+
+func helmIndexVersions(rd io.Reader, chart string) ([]string, error) {
+	sc := bufio.NewScanner(rd)
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	in, found := false, false
+	var out []string
+	for sc.Scan() {
+		line := strings.TrimRight(sc.Text(), " \r")
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") && strings.HasSuffix(line, ":") && !strings.HasPrefix(line, "  -") {
+			in = strings.TrimSuffix(strings.TrimSpace(line), ":") == chart
+			found = found || in
+			continue
+		}
+		if !strings.HasPrefix(line, "  ") && line != "" {
+			in = false // left "entries:" (generated:, apiVersion: ...)
+			continue
+		}
+		if !in {
+			continue
+		}
+		t := strings.TrimSpace(line)
+		t = strings.TrimPrefix(t, "- ")
+		if v, ok := strings.CutPrefix(t, "version: "); ok && (strings.HasPrefix(line, "    version:") || strings.HasPrefix(line, "  - version:")) {
+			out = append(out, strings.Trim(v, `"'`))
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errNotFound
+	}
+	return out, nil
+}

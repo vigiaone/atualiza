@@ -3,6 +3,20 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.9.0 — 2026-12-10
+
+- **Helm charts are watched.** A `HelmChart` (the RKE2/k3s helm-controller kind) in an app's
+  `deployment.yaml` has no image line, so an app installed from a chart (Envoy Gateway,
+  kube-prometheus-stack, Alloy, Falco...) was never checked. Each one now shows up as
+  `helm/<chart>` with the pinned `spec.version`, in its `targetNamespace`.
+- A new source kind, `helm <repo-url>|<chart>`, for the rules and watch files: every version of
+  the chart in the repository's `index.yaml`. GitHub releases of a repository that hosts many
+  charts are not enough (the first page can hold none of the chart's releases, and that read as
+  "up to date").
+- A chart whose source can't be found is reported as unknown (`?`), never hidden as `LOCAL`.
+- An `image:` that opens a block (Helm values: `image:` then `tag:` on the next line) is no
+  longer read as an image called `tag:`.
+
 ## 0.8.0 — 2026-11-20
 
 - **CI job containers can be left out.** A runner starts containers for other people's

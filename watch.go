@@ -22,7 +22,7 @@ import (
 //
 // current is either the version itself (update the line when you upgrade) or
 // json:<url>#<field.path>, read on every round. kind/target as in the rules file
-// (github, hub, gitea, gitlab).
+// (github, hub, gitea, gitlab, helm).
 type Watch struct {
 	Name, Current, Kind, Target string
 	Web                         bool // added on the page (looked up without host tokens)
@@ -51,9 +51,9 @@ func parseWatch(rd io.Reader) ([]Watch, error) {
 		w := Watch{Name: f[0], Current: f[1], Kind: f[2], Target: f[3]}
 		switch w.Kind {
 		case "github", "hub":
-		case "gitea", "gitlab":
+		case "gitea", "gitlab", "helm":
 			if !strings.Contains(w.Target, "|") {
-				return nil, fmt.Errorf("watch line %d: %s target is base-url|owner/repo", n, w.Kind)
+				return nil, fmt.Errorf("watch line %d: %s target is base-url|owner/repo (helm: repo-url|chart)", n, w.Kind)
 			}
 		default:
 			return nil, fmt.Errorf("watch line %d: unknown kind %q", n, w.Kind)
