@@ -41,6 +41,7 @@ be longer than 1200 characters it carries the first lines and a link to that pag
 - [Screenshots](#screenshots)
 - [Adding and removing what is watched](#adding-and-removing-what-is-watched)
 - [Install](#install)
+- [API](#api)
 - [Architecture](#architecture)
 - [Testing and security](#testing-and-security)
 - [Bot account](#bot-account)
@@ -310,6 +311,35 @@ set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it opti
 | `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
 | `ATUALIZA_DATA` | `/data` | the database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
 | `ATUALIZA_DB` | `<data>/atualiza.db` | the database (SQLite): web monitors, what was announced, the last round, the schedule and jobs |
+
+## API
+
+A read-only JSON API in the same style as cve-watch and updates (open/gcn/goweb's `api`
+package). **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1), also served at
+`GET /api/v1/openapi.json`; a test fails when a route and the document differ
+([decision 0001](docs/decisions/0001-read-only-api.md)).
+
+| Route | Returns |
+|---|---|
+| `GET /api/v1/items?status=&level=&source=&where=&image=&actionable=1&new=1&limit=&offset=` | every image of the last round, one per place it runs, with `total` |
+| `GET /api/v1/updates` | what the report page shows: one line per image:tag that needs action, with where it runs |
+| `GET /api/v1/monitors` | the rules and projects added on the page |
+| `GET /api/v1/runs?limit=` | the worker's latest jobs |
+| `GET /api/v1/health` | `app`, `version`, `status` (ok/degraded/down), `checks` (`worker`, `last_round`) |
+
+Every route needs a token or a signed-in session: the report says what runs where. Tokens live
+in `tokens.json` next to the local accounts (`ATUALIZA_AUDIT_DIR`):
+
+```sh
+atualiza token add cve-watch --days 365   # prints the token once: put it straight in the vault
+atualiza token list
+atualiza token revoke <id>
+curl -sS -H "Authorization: Bearer $ATUALIZA_TOKEN" 'https://atualiza.example/api/v1/items?actionable=1'
+```
+
+Repeated bad tokens from one address get 429; `ATUALIZA_TRUSTED_PROXIES` says whose
+`X-Forwarded-For` to believe. Errors are `{"error": "<code>", "message": "..."}`; times are
+RFC 3339 UTC.
 
 ## Architecture
 

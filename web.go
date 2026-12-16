@@ -93,6 +93,7 @@ type server struct {
 	tmpl     *template.Template
 	auth     *auth.Auth
 	authKind string
+	tokens   *auth.Tokens // the API's tokens (atualiza token ...)
 }
 
 func newServer(cfg webConfig) (*server, error) {
@@ -147,6 +148,9 @@ func newServer(cfg webConfig) (*server, error) {
 	if s.auth, err = s.newAuth(); err != nil {
 		return nil, err
 	}
+	if s.tokens, err = apiTokens(s.cfg.auditDir); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -164,6 +168,7 @@ func (s *server) routes() http.Handler {
 	s.credentialRoutes(mux)
 	s.notificationRoutes(mux)
 	s.sourceRoutes(mux)
+	s.apiRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	mux.HandleFunc("GET /release-notes", s.handleNotes)

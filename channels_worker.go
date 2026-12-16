@@ -148,6 +148,18 @@ func (w *worker) sendTo(ctx context.Context, c channelOut, out outgoing) error {
 	case "email":
 		text := strings.Join(compose(out, "", 1<<20, "", t), "\n\n")
 		return c.tr.Send(ctx, notify.Message{Subject: out.Header, Text: strings.TrimLeft(text, "\n") + "\n"})
+	case "slack":
+		text := strings.Join(compose(out, "", 1<<20, "", t), "\n\n")
+		return c.tr.Send(ctx, notify.Message{Subject: out.What, Text: slackEscape(strings.TrimLeft(text, "\n"))})
+	case "ntfy":
+		// a push notification: the header as title, the list as body (the transport cuts it at
+		// ntfy's 4 KB), with the page as the way to the rest
+		text := strings.Join(compose(out, "", 1<<20, "", t), "\n\n")
+		m := notify.Message{Subject: out.Header, Text: strings.TrimLeft(text, "\n")}
+		if out.What == "news" {
+			m.Tags = []string{"arrow_up"}
+		}
+		return c.tr.Send(ctx, m)
 	}
 	return fmt.Errorf("%s: no format for this kind yet", c.Kind)
 }
@@ -161,6 +173,9 @@ func (w *worker) sendText(ctx context.Context, c channelOut, subject, text strin
 	}
 	if c.Kind == "mattermost" {
 		text = mmEscape(text)
+	}
+	if c.Kind == "slack" {
+		text = slackEscape(text)
 	}
 	return c.tr.Send(ctx, notify.Message{Subject: subject, Text: noMention(text)})
 }
@@ -245,6 +260,12 @@ func (w *worker) importChannels(ctx context.Context, by string) (string, bool) {
 		return err.Error(), false
 	}
 	return "imported " + ch.Name, true
+}
+
+// slackEscape keeps outside text (tags, image names) from becoming Slack markup: &, < and >
+// are the only characters Slack reads as control (links, mentions such as <!channel>).
+func slackEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 // mmEscape escapes Markdown word by word, so text from outside (tags, image names) can't

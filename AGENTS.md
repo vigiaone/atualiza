@@ -43,4 +43,10 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
   `TestHostTokensStayOnTheirHost`).
 - **The bot's posts don't change by accident.** `testdata/mastodon-posts.golden` pins them, through
   the environment's account and through an imported channel.
+- **The API only reads.** `api.go` serves `/api/v1` on goweb's `api.Router`, every route
+  behind `RequireToken` (viewer), never writing, queuing or touching a secret
+  (`TestAPIContract`). `openapi.yaml` is its contract, embedded and checked against the routes:
+  change both in the same commit.
+- **Notification kinds are declared in goweb `notify`.** A kind needs its format in `sendTo`
+  and `sendText` (`channels_worker.go`) and a test; without one it fails with "no format".
 - Every `VERSION` bump needs its `CHANGELOG.md` entry (`TestChangelogHasVersion`).

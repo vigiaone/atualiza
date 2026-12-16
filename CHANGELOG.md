@@ -3,6 +3,20 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.10.0 — 2026-12-16
+
+### Added
+- **A read-only API**, documented in `openapi.yaml` (OpenAPI 3.1, served at
+  `/api/v1/openapi.json`), in the same style as cve-watch and updates: `GET /api/v1/items`
+  (filters and paging), `/api/v1/updates`, `/api/v1/monitors`, `/api/v1/runs` and
+  `/api/v1/health`. Every route needs a token or a signed-in session.
+- `atualiza token add|list|revoke`: the API's tokens.
+- **Slack and ntfy channels**: the same lines as Mattermost; Slack with its markup escaped,
+  ntfy with the header as title.
+
+### Changed
+- open/gcn/goweb 0.8.0 → 0.9.0.
+
 ## 0.9.1 — 2026-12-15
 
 - `ATUALIZA_TOTP_LEVEL=off`: local accounts sign in without TOTP, admins included; each person

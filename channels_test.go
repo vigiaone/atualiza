@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -167,5 +168,51 @@ func TestFailureNoticeAfterTimeout(t *testing.T) {
 	wk.failureNotice(dead, errFake("round: context deadline exceeded"))
 	if got != 1 {
 		t.Fatalf("notice not sent: %d", got)
+	}
+}
+
+// Slack and ntfy (goweb 0.9) get the same lines: Slack with <, > and & escaped, ntfy with
+// the header as title.
+func TestSlackAndNtfyChannels(t *testing.T) {
+	type req struct{ path, body string }
+	var got []req
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, req{r.URL.Path, string(b)})
+		rw.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	w := newWorld(t)
+	wk, _ := channelWorker(t, w)
+	slack, _ := notify.KindByName("slack")
+	hook := srv.URL + "/services/SECRET"
+	sealed, _ := seal.SealBound(wk.key.PublicHex(), hook, slack.Binding("webhook_url", notify.Values{}))
+	wk.st.CreateChannel(notify.Channel{Kind: "slack", Name: "sl", Enabled: true, Settings: map[string]string{},
+		Sealed: map[string]string{"webhook_url": sealed}, Receives: []string{"news"}}, "ad", time.Now())
+	ntfy, _ := notify.KindByName("ntfy")
+	vals := notify.Values{"server": srv.URL}
+	topic, _ := seal.SealBound(wk.key.PublicHex(), "updates-topic", ntfy.Binding("topic", vals))
+	wk.st.CreateChannel(notify.Channel{Kind: "ntfy", Name: "nt", Enabled: true, Settings: map[string]string{"server": srv.URL},
+		Sealed: map[string]string{"topic": topic}, Receives: []string{"news"}}, "ad", time.Now())
+	if res, ok := wk.round(false)(context.Background(), nil, defaultSchedule(wk.cfg)); !ok {
+		t.Fatal(res)
+	}
+	var sl, nt *req
+	for i := range got {
+		switch got[i].path {
+		case "/services/SECRET":
+			sl = &got[i]
+		case "/": // ntfy's JSON publish: topic and title in the body
+			nt = &got[i]
+		}
+	}
+	if sl == nil || !strings.Contains(sl.body, "ghcr.io/acme/site") {
+		t.Fatalf("slack: %+v", got)
+	}
+	if nt == nil || !strings.Contains(nt.body, "ghcr.io/acme/site") || !strings.Contains(nt.body, `"topic":"updates-topic"`) || !strings.Contains(nt.body, `"title":"2 new versions`) {
+		t.Fatalf("ntfy: %+v", got)
+	}
+	if e := slackEscape("<!channel> a&b"); e != "&lt;!channel&gt; a&amp;b" {
+		t.Fatalf("slack escape: %s", e)
 	}
 }
