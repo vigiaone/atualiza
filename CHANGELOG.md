@@ -3,6 +3,13 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.9.1 — 2026-12-15
+
+- `ATUALIZA_TOTP_LEVEL=off`: local accounts sign in without TOTP, admins included; each person
+  can still turn it on in their account page. open/gcn/goweb 0.5.1 → 0.8.0, which also brings
+  several sign-in providers from a YAML file (`ATUALIZA_AUTH_CONFIG`), read-only API tokens and
+  SQLite temporary data kept in memory. The default stays TOTP for admins.
+
 ## 0.9.0 — 2026-12-10
 
 - **Helm charts are watched.** A `HelmChart` (the RKE2/k3s helm-controller kind) in an app's

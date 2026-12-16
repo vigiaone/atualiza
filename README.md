@@ -278,7 +278,7 @@ which documents every `ATUALIZA_*` sign-in variable (OIDC issuer, `ATUALIZA_AUTH
 `ATUALIZA_TRUSTED_PROXIES` for local accounts, `ATUALIZA_ROLES` with levels). Everyone it
 lets in sees the page. With `ATUALIZA_AUTH=local`, accounts are managed in the container:
 `atualiza user add ana viewer`, `atualiza user list`, `atualiza user disable ana`...; admins
-set up TOTP at the first sign-in.
+set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it optional for everyone.
 
 ### All variables
 
