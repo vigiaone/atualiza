@@ -9,20 +9,24 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/notify"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
 )
 
-// The database (ATUALIZA_DB, default <data>/atualiza.db): web monitors, what was announced
-// (State), the last round (Report), and goweb's worker tables: schedule and job queue
-// (jobs), sealed credentials (creds), notification channels and deliveries (notify). The
-// worker writes the rounds; the page writes monitors and settings. WAL lets both use the
-// file at once. The upstream tag cache stays a file (upstream.json): it is only a cache.
+// The database (ATUALIZA_DB: a postgres:// DSN, or a SQLite file, default <data>/atualiza.db):
+// web monitors, what was announced (State), the last round (Report), and goweb's worker tables:
+// schedule and job queue (jobs), sealed credentials (creds), notification channels and
+// deliveries (notify). The worker writes the rounds; the page writes monitors and settings
+// (on SQLite, WAL lets both use the file at once). The upstream tag cache stays a file
+// (upstream.json): it is only a cache.
 
 const storeSchema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -39,9 +43,59 @@ type (
 	ChannelStore = notify.Store
 )
 
+// pgSchema is storeSchema on PostgreSQL. A released migration is never edited: add atualiza-2.
+var pgSchema = []pgkit.Migration{{Name: "atualiza-1", SQL: `
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE monitors (
+  id TEXT PRIMARY KEY,
+  position INTEGER NOT NULL,
+  data TEXT NOT NULL
+);
+`}}
+
+// Migrations are every PostgreSQL migration of the store, goweb's tables first.
+func Migrations() []pgkit.Migration {
+	var m []pgkit.Migration
+	for _, x := range [][]pgkit.Migration{jobs.PostgresMigrations, creds.PostgresMigrations, notify.PostgresMigrations, pgSchema} {
+		m = append(m, x...)
+	}
+	return m
+}
+
+// isDSN tells a PostgreSQL DSN from a SQLite path.
+func isDSN(target string) bool {
+	return strings.HasPrefix(target, "postgres://") || strings.HasPrefix(target, "postgresql://")
+}
+
+// rdb and rtx rebind each query for the database (? to $n on PostgreSQL), so the SQL here is
+// written once.
+type rdb struct{ *sql.DB }
+
+func (d rdb) q(query string) string { return dbkit.Rebind(d.DB, query) }
+func (d rdb) Exec(query string, args ...any) (sql.Result, error) {
+	return d.DB.Exec(d.q(query), args...)
+}
+func (d rdb) Query(query string, args ...any) (*sql.Rows, error) {
+	return d.DB.Query(d.q(query), args...)
+}
+func (d rdb) QueryRow(query string, args ...any) *sql.Row { return d.DB.QueryRow(d.q(query), args...) }
+func (d rdb) Begin() (rtx, error) {
+	tx, err := d.DB.Begin()
+	return rtx{tx, d}, err
+}
+
+type rtx struct {
+	*sql.Tx
+	d rdb
+}
+
+func (t rtx) Exec(query string, args ...any) (sql.Result, error) {
+	return t.Tx.Exec(t.d.q(query), args...)
+}
+
 // Store is the database.
 type Store struct {
-	db *sql.DB
+	db rdb
 	mu sync.Mutex // UpdateMonitors: one change at a time
 	*JobStore
 	*CredStore
@@ -50,14 +104,24 @@ type Store struct {
 
 func dbPath(dataDir string) string { return env("ATUALIZA_DB", filepath.Join(dataDir, "atualiza.db")) }
 
-// openStore opens the database; read-write creates it and its tables.
-func openStore(path string, readOnly bool) (*Store, error) {
-	db, err := sqlitekit.Open(path, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema)
+// openStore opens the database (a postgres:// DSN or a SQLite path); read-write creates its
+// tables (SQLite) or applies the migrations (PostgreSQL).
+func openStore(target string, readOnly bool) (*Store, error) {
+	var db *sql.DB
+	var err error
+	if isDSN(target) {
+		db, err = pgkit.Open(target, pgkit.Options{ReadOnly: readOnly}, Migrations()...)
+	} else {
+		db, err = sqlitekit.Open(target, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db, JobStore: &jobs.Store{DB: db}, CredStore: &creds.Store{DB: db}, ChannelStore: &notify.Store{DB: db}}, nil
+	return &Store{db: rdb{db}, JobStore: &jobs.Store{DB: db}, CredStore: &creds.Store{DB: db}, ChannelStore: &notify.Store{DB: db}}, nil
 }
+
+// IsPostgres tells which database the store is on.
+func (s *Store) IsPostgres() bool { return dbkit.IsPostgres(s.db.DB) }
 
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
@@ -265,7 +329,23 @@ func readIfExists(path string) ([]byte, error) {
 func storeFor(c *config, dry bool) (*Store, error) {
 	path := dbPath(c.dataDir)
 	if dry {
-		if _, err := os.Stat(path); err == nil {
+		// a dry run reads the real database: on PostgreSQL always (read-only sessions), on
+		// SQLite when the file exists
+		if isDSN(path) {
+			st, err := openStore(path, true)
+			if err != nil {
+				return nil, err
+			}
+			// a database not migrated yet (no real round so far) is read like a missing file
+			if _, err := st.Meta("imported"); !dbkit.MissingTable(err) {
+				if err != nil {
+					st.Close()
+					return nil, err
+				}
+				return st, nil
+			}
+			st.Close()
+		} else if _, err := os.Stat(path); err == nil {
 			return openStore(path, true)
 		}
 		st, err := openStore(":memory:", false)
@@ -278,6 +358,7 @@ func storeFor(c *config, dry bool) (*Store, error) {
 		}
 		return st, nil
 	}
+	// the data directory holds the cache and the copies for old pages even on PostgreSQL
 	if err := os.MkdirAll(c.dataDir, 0o750); err != nil {
 		return nil, err
 	}

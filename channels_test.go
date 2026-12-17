@@ -18,7 +18,7 @@ func channelWorker(t *testing.T, w *fakeWorld) (*worker, *config) {
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, w.srv.URL }
 	t.Cleanup(func() { upstreamBases = nil })
 	notify.Sleep = func(time.Duration) {}
-	c := worldConfig(w, t.TempDir())
+	c := worldConfig(w, testDir(t))
 	c.noReport, c.maxChars = true, 200
 	st, err := storeFor(c, false)
 	if err != nil {

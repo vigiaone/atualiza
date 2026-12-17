@@ -99,7 +99,7 @@ func TestWorkerCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	key, _ := seal.ParsePrivate(priv)
-	c := &config{dataDir: t.TempDir(), loc: time.UTC, ghToken: "env-token"}
+	c := &config{dataDir: testDir(t), loc: time.UTC, ghToken: "env-token"}
 	st, err := storeFor(c, false)
 	if err != nil {
 		t.Fatal(err)

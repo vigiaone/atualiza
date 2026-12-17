@@ -310,7 +310,7 @@ set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it opti
 | `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and a link (with `ATUALIZA_REPORT_URL`) |
 | `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
 | `ATUALIZA_DATA` | `/data` | the database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
-| `ATUALIZA_DB` | `<data>/atualiza.db` | the database (SQLite): web monitors, what was announced, the last round, the schedule and jobs |
+| `ATUALIZA_DB` | `<data>/atualiza.db` | the database: a `postgres://` DSN or a SQLite file. Web monitors, what was announced, the last round, the schedule and jobs. From SQLite to PostgreSQL: `ATUALIZA_DB=postgres://... atualiza db import <atualiza.db>`, once, into an empty database, with the worker stopped |
 
 ## API
 
@@ -344,9 +344,9 @@ RFC 3339 UTC.
 ## Architecture
 
 One Go binary: `atualiza worker` runs the rounds and the report from a schedule in the database
-(open/gcn/goweb `jobs`: a queue in SQLite with leases and unique keys, so a slot never runs twice),
-`atualiza serve` is the page, and `atualiza` alone runs one round. The database (SQLite through
-goweb `sqlitekit`, WAL so the page and the worker share it) keeps the web monitors, the last
+(open/gcn/goweb `jobs`: a queue with leases and unique keys, so a slot never runs twice),
+`atualiza serve` is the page, and `atualiza` alone runs one round. The database (PostgreSQL
+through goweb `pgkit`, or SQLite through `sqlitekit` with WAL; decision 0002) keeps the web monitors, the last
 round, and, per image and tag, the newest upstream version already announced (and a week of what
 was announced when, for the report), so a message only carries news and a version is never
 announced twice. Images that stop running are dropped from it. 0.4's `state.json`,

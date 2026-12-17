@@ -72,7 +72,7 @@ func sshServer(t *testing.T, client ssh.PublicKey, output string) (addr string, 
 }
 
 func TestSSHProbe(t *testing.T) {
-	dir := t.TempDir()
+	dir := testDir(t)
 	cpub, cpriv, _ := ed25519.GenerateKey(rand.Reader)
 	blk, _ := ssh.MarshalPrivateKey(cpriv, "")
 	keyFile := filepath.Join(dir, "id_ed25519")

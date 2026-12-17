@@ -14,7 +14,7 @@ func TestMastodonGolden(t *testing.T) {
 	w := newWorld(t)
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, w.srv.URL }
 	defer func() { upstreamBases = nil }()
-	c := worldConfig(w, t.TempDir())
+	c := worldConfig(w, testDir(t))
 	c.noReport, c.maxChars = true, 200
 	st, err := storeFor(c, false)
 	if err != nil {

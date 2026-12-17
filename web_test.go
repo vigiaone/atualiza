@@ -48,7 +48,7 @@ func fakeInstance(t *testing.T, role string, revoked *int) *httptest.Server {
 func webServer(t *testing.T, role string) (*httptest.Server, *int, string) {
 	revoked := 0
 	inst := fakeInstance(t, role, &revoked)
-	dir := t.TempDir()
+	dir := testDir(t)
 	now := time.Now()
 	writeJSON(filepath.Join(dir, "report.json"), Report{At: now, Version: "x", Notes: []string{"mail: no access"}, Items: []Item{
 		{Source: "k8s", Where: "n8n", Image: "n8nio/n8n", Tag: "2.45.7", Data: "pvc", Verdict: Verdict{Status: StBehind, Latest: "3.1.0", Level: "major"}},
@@ -258,7 +258,7 @@ func TestCSPAllowsOnlyTheBar(t *testing.T) {
 // ATUALIZA_AUTH=local (the page at atualiza.gutocarvalho.net): accounts made by
 // "atualiza user", sign-in by the module's form, the gcn colours.
 func TestWebLocalAccounts(t *testing.T) {
-	dir := t.TempDir()
+	dir := testDir(t)
 	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now(), Items: []Item{
 		{Source: "k8s", Where: "n8n", Image: "n8nio/n8n", Tag: "2.45.7", Verdict: Verdict{Status: StBehind, Latest: "3.1.0", Level: "major"}},
 	}})

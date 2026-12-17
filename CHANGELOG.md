@@ -3,6 +3,19 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.11.0 — 2026-12-17
+
+### Added
+- **PostgreSQL** (decision 0002): `ATUALIZA_DB` takes a `postgres://` DSN as well as a SQLite
+  path; the same code runs on both. `atualiza db import <atualiza.db>` copies a SQLite database
+  into a fresh PostgreSQL one, once, checking every table's row count.
+- CI runs the tests on SQLite and on PostgreSQL.
+
+### Changed
+- goweb 0.9.0 → 0.11.0.
+- A dry run on PostgreSQL reads the real database in read-only sessions (before the first real
+  round, in memory, as with a missing SQLite file).
+
 ## 0.10.1 — 2026-12-16
 
 ### Fixed

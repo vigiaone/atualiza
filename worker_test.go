@@ -24,7 +24,7 @@ func TestWorkerFirstTick(t *testing.T) {
 	w := newWorld(t)
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, w.srv.URL }
 	defer func() { upstreamBases = nil }()
-	dir := t.TempDir()
+	dir := testDir(t)
 	c := worldConfig(w, dir)
 	st, err := storeFor(c, false)
 	if err != nil {
@@ -74,7 +74,7 @@ func TestHeldAlerts(t *testing.T) {
 	w := newWorld(t)
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, w.srv.URL }
 	defer func() { upstreamBases = nil }()
-	c := worldConfig(w, t.TempDir())
+	c := worldConfig(w, testDir(t))
 	c.noReport = true
 	st, err := storeFor(c, false)
 	if err != nil {
@@ -95,7 +95,7 @@ func TestHeldAlerts(t *testing.T) {
 
 // The 0.4 files come into the database once, and answer as they did.
 func TestImportFiles(t *testing.T) {
-	dir := t.TempDir()
+	dir := testDir(t)
 	at := time.Date(2026, 11, 11, 9, 47, 0, 0, time.UTC)
 	st0 := State{Notified: map[string]string{"nextcloud:31": "32"}, LastReport: "2026-11-11", LastReportAt: at,
 		Log: []Announced{{At: at.Add(-time.Hour), Key: "nextcloud:31", Latest: "32"}}}

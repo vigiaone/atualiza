@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +41,7 @@ func TestSchedulePage(t *testing.T) {
 	if _, body := post(t, ed, ts.URL+"/settings/run", url.Values{"kind": {"report"}}); !strings.Contains(body, "already queued") {
 		t.Fatal("the same manual job twice")
 	}
-	st, err := openStore(filepath.Join(dir, "atualiza.db"), true)
+	st, err := openStore(dbPath(dir), true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,6 +28,10 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
 - **A version is announced once.** The state is only saved after the messages went out; held
   alerts are not marked; `-dry-run` touches nothing (the database opens read-only, or in memory
   before the first real round).
+- **SQL is written once for both databases** (decision 0002): `?` placeholders through the
+  store's `rdb`/`rtx` (rebound on PostgreSQL), a new PostgreSQL table or column is a new
+  migration in `pgSchema` (never edit a released one), and every store test runs on both
+  (`testDir` in `testdb_test.go`; `GOWEB_TEST_BACKEND=postgres` with `GOWEB_TEST_POSTGRES`).
 - **Scheduling lives in the database, never in cron.** The worker (`worker.go`, goweb `jobs`)
   queues and runs rounds and the report; the page writes the schedule and queues "run now", and
   never runs a round itself (it holds no secret).

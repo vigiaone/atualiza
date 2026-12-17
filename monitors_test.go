@@ -120,7 +120,7 @@ func TestMergeMonitors(t *testing.T) {
 // --- the page ---------------------------------------------------------------------------
 
 func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
-	dir := t.TempDir()
+	dir := testDir(t)
 	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now()})
 	writeJSON(filepath.Join(dir, "state.json"), State{})
 	os.WriteFile(filepath.Join(dir, "rules"), []byte("# comment\nghcr.io/techarohq/anubis   github   TecharoHQ/anubis\n"), 0o600)
@@ -276,7 +276,7 @@ func TestWatchNoteHidesURL(t *testing.T) {
 // dbMonitors reads the web monitors the page stored.
 func dbMonitors(t *testing.T, dir string) ([]Monitor, error) {
 	t.Helper()
-	st, err := openStore(filepath.Join(dir, "atualiza.db"), true)
+	st, err := openStore(dbPath(dir), true)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +352,7 @@ func TestSoftwareIUpdated(t *testing.T) {
 		t.Fatalf("no round yet: %d", code)
 	}
 	// a round found 1.3.0 for it
-	st, _ := openStore(filepath.Join(dir, "atualiza.db"), false)
+	st, _ := openStore(dbPath(dir), false)
 	st.SaveReport(Report{At: time.Now(), Items: []Item{{Source: "web", Where: "tool", Image: "tool", Tag: "1.2.0", Verdict: Verdict{Status: StBehind, Latest: "1.3.0", Level: "minor"}}}})
 	st.Close()
 	if _, body := get(t, ed, ts.URL+"/monitors"); !strings.Contains(body, "I updated to 1.3.0") {

@@ -278,7 +278,7 @@ func newWorld(t *testing.T) *fakeWorld {
 
 func TestRunEndToEnd(t *testing.T) {
 	w := newWorld(t)
-	dir := t.TempDir()
+	dir := testDir(t)
 	c := &config{
 		sources: map[string]bool{"k8s": true}, dataDir: dir, lang: "en", loc: time.UTC, noReport: true, cacheTTL: 6 * time.Hour,
 		k8sGitLab: w.srv.URL, k8sProject: "group/k8s-config", k8sRef: "main", k8sPath: "apps",
@@ -407,7 +407,7 @@ func TestWatchAndIgnore(t *testing.T) {
 	})
 	es := httptest.NewServer(extra)
 	defer es.Close()
-	dir := t.TempDir()
+	dir := testDir(t)
 	wf := filepath.Join(dir, "watch")
 	os.WriteFile(wf, []byte(fmt.Sprintf("peertube json:%s/api/v1/config#serverVersion github Chocobozzz/PeerTube\nmastodon json:%s/api/v1/config#nested.v github mastodon/mastodon\nbroken json:%s/nope#x github a/b\n", es.URL, es.URL, es.URL)), 0o600)
 	rf := filepath.Join(dir, "rules")

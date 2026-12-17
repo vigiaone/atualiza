@@ -6,6 +6,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -165,7 +166,7 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N]|list|revoke <id>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N]|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -193,6 +194,9 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "db" {
+		os.Exit(dbCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
 		log.SetFlags(log.LstdFlags)
@@ -570,4 +574,34 @@ func push(c *config, status, msg string) {
 	if err == nil {
 		resp.Body.Close()
 	}
+}
+
+// dbCommand: atualiza db import <file.db> copies a SQLite database into the PostgreSQL one named
+// by ATUALIZA_DB, once, into a fresh database (the file is only read).
+func dbCommand(args []string, out, errw io.Writer) int {
+	if len(args) != 2 || args[0] != "import" {
+		fmt.Fprintln(errw, "usage: atualiza db import <atualiza.db>   (target: ATUALIZA_DB=postgres://...)")
+		return 2
+	}
+	target := os.Getenv("ATUALIZA_DB")
+	if !isDSN(target) {
+		fmt.Fprintln(errw, "ATUALIZA_DB must be the PostgreSQL DSN to import into")
+		return 2
+	}
+	if _, err := os.Stat(args[1]); err != nil {
+		fmt.Fprintf(errw, "%s: no such file\n", args[1])
+		return 2
+	}
+	st, err := openStore(target, false)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return 1
+	}
+	defer st.Close()
+	if err := st.ImportSQLite(args[1], out); err != nil {
+		fmt.Fprintln(errw, "import:", err)
+		return 1
+	}
+	fmt.Fprintln(out, "import done")
+	return 0
 }

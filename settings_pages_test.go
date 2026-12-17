@@ -18,7 +18,7 @@ func publishKey(t *testing.T, dir string) *seal.Key {
 	t.Helper()
 	priv, _ := seal.NewPrivate()
 	key, _ := seal.ParsePrivate(priv)
-	st, err := openStore(filepath.Join(dir, "atualiza.db"), false)
+	st, err := openStore(dbPath(dir), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestCredentialsPage(t *testing.T) {
 	}
 	hub := url.Values{"service": {"dockerhub"}, "op": {"save"}, "user": {"ana"}, "value": {"dckr_pat_HUBSECRET"}}
 	post(t, ad, ts.URL+"/settings/credentials", hub)
-	st, _ := openStore(filepath.Join(dir, "atualiza.db"), true)
+	st, _ := openStore(dbPath(dir), true)
 	defer st.Close()
 	sealed, _ := st.SealedCredentials()
 	if v, err := key.OpenBound(sealed["gitlab@git.example"], creds.Binding("gitlab@git.example")); err != nil || v != "glpat-SECRET-123456" {
@@ -86,7 +86,7 @@ func TestNotificationsPage(t *testing.T) {
 	if code, body := post(t, ad, ts.URL+"/settings/notifications/save", ch); code != 200 || !strings.Contains(body, "Channel created") || strings.Contains(body, "MASTO-SECRET") {
 		t.Fatalf("create: %d", code)
 	}
-	st, _ := openStore(filepath.Join(dir, "atualiza.db"), true)
+	st, _ := openStore(dbPath(dir), true)
 	defer st.Close()
 	chans, _ := st.Channels()
 	if len(chans) != 1 || chans[0].Settings["token"] != "" {
@@ -119,7 +119,7 @@ func TestNotificationsPage(t *testing.T) {
 func TestSourcesPage(t *testing.T) {
 	ts, dir, _ := monitorsServer(t)
 	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
-	st, _ := openStore(filepath.Join(dir, "atualiza.db"), false)
+	st, _ := openStore(dbPath(dir), false)
 	st.putJSON(st.db, "sources_seen", sourcesSeen{GitOrigin: "env", Git: GitSource{Enabled: true, GitLab: "https://gitlab.example", Project: "g/k8s", Ref: "main", Path: "apps"},
 		SSH:   []Target{{Name: "sierra", Addr: "sierra.example:44400", User: "atualiza"}},
 		Skips: []Skip{{Target: "sierra", Guest: "ci-runner"}, {Target: "sierra", Guest: "-", Globs: []string{"runner-*-project-*", "FORGEJO-ACTIONS-TASK-*"}}}})
@@ -148,7 +148,7 @@ func TestSourcesPage(t *testing.T) {
 	if code, body := post(t, ad, ts.URL+"/settings/sources", good); code != 200 || !strings.Contains(body, "Source saved") {
 		t.Fatalf("save: %d", code)
 	}
-	st, _ = openStore(filepath.Join(dir, "atualiza.db"), true)
+	st, _ = openStore(dbPath(dir), true)
 	defer st.Close()
 	c := withPageSources(&config{sources: map[string]bool{"ssh": true}, k8sGitLab: "https://gitlab.example", k8sToken: "ENV-TOKEN"}, st)
 	if c.k8sToken != "" {
