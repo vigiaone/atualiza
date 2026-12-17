@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.12.1 — 2026-12-17
+
+### Fixed
+- An image running in more than one place (same image and tag) could come out of a round with
+  no status on some of its rows, at random: the lookup of its first place could finish before
+  the round reached the next place, which then wiped the result. Seen with our own builds
+  (`custom`, answered at once); such a row was left out of the counts and the messages.
+
 ## 0.12.0 — 2026-12-17
 
 ### Added

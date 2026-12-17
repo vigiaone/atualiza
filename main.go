@@ -363,39 +363,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		up.TTL = c.cacheTTL
 		up.Cached = loadCache(cachePath)
 	}
-	verdicts := map[string]Verdict{}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for _, it := range items {
-		k := key(it)
-		mu.Lock()
-		_, seen := verdicts[k]
-		verdicts[k] = Verdict{}
-		mu.Unlock()
-		if seen {
-			continue
-		}
-		wg.Add(1)
-		go func(it Item, k string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			var v Verdict
-			if it.watch != nil {
-				v = up.checkWatch(ctx, *it.watch, it.Tag)
-			} else {
-				v = up.Check(ctx, rules, it.Image, it.Tag)
-			}
-			mu.Lock()
-			verdicts[k] = v
-			mu.Unlock()
-		}(it, k)
-	}
-	wg.Wait()
-	for i := range items {
-		items[i].Verdict = verdicts[key(items[i])]
-	}
+	checkAll(ctx, up, rules, items)
 	sort.SliceStable(items, func(i, j int) bool {
 		if items[i].Source != items[j].Source {
 			return items[i].Source < items[j].Source
@@ -600,4 +568,45 @@ func dbCommand(args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprintln(out, "import done")
 	return 0
+}
+
+// checkAll looks up each image:tag once (eight at a time) and gives every item its verdict.
+func checkAll(ctx context.Context, up *Upstream, rules []Rule, items []Item) {
+	verdicts := map[string]Verdict{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, it := range items {
+		k := key(it)
+		mu.Lock()
+		_, seen := verdicts[k]
+		if !seen {
+			// a placeholder, set once: setting it again for a later item with the same
+			// image and tag would wipe a verdict whose lookup already finished
+			verdicts[k] = Verdict{}
+		}
+		mu.Unlock()
+		if seen {
+			continue
+		}
+		wg.Add(1)
+		go func(it Item, k string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var v Verdict
+			if it.watch != nil {
+				v = up.checkWatch(ctx, *it.watch, it.Tag)
+			} else {
+				v = up.Check(ctx, rules, it.Image, it.Tag)
+			}
+			mu.Lock()
+			verdicts[k] = v
+			mu.Unlock()
+		}(it, k)
+	}
+	wg.Wait()
+	for i := range items {
+		items[i].Verdict = verdicts[key(items[i])]
+	}
 }
