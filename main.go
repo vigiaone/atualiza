@@ -46,6 +46,11 @@ type config struct {
 	watchFile    string
 	monitorsFile string // monitors added on the web page (optional)
 
+	// configFile is atualiza.yaml (ATUALIZA_CONFIG): rules, watch, targets and skips in one file,
+	// instead of the three text files. loaded is that file as the worker last accepted it.
+	configFile string
+	loaded     *Files
+
 	mastoURL, mastoToken, notifyTo string
 
 	maxChars  int
@@ -77,6 +82,7 @@ func loadConfig() (*config, error) {
 		sshKey:        env("ATUALIZA_SSH_KEY", ""),
 		sshKnownHosts: env("ATUALIZA_SSH_KNOWN_HOSTS", ""),
 		watchFile:     env("ATUALIZA_WATCH", ""),
+		configFile:    env("ATUALIZA_CONFIG", ""),
 		monitorsFile:  env("ATUALIZA_MONITORS", ""),
 		mastoURL:      env("ATUALIZA_MASTODON_URL", ""),
 		mastoToken:    env("ATUALIZA_MASTODON_TOKEN", ""),
@@ -100,11 +106,14 @@ func loadConfig() (*config, error) {
 	if c.sources["k8s"] && (c.k8sGitLab == "" || c.k8sProject == "") {
 		return nil, fmt.Errorf("source k8s needs ATUALIZA_K8S_GITLAB and ATUALIZA_K8S_PROJECT")
 	}
-	if c.sources["ssh"] && (c.sshTargets == "" || c.sshKey == "" || c.sshKnownHosts == "") {
-		return nil, fmt.Errorf("source ssh needs ATUALIZA_SSH_TARGETS, ATUALIZA_SSH_KEY and ATUALIZA_SSH_KNOWN_HOSTS")
+	if c.configFile != "" && (c.rulesFile != "" || c.watchFile != "" || c.sshTargets != "") {
+		return nil, fmt.Errorf("ATUALIZA_CONFIG holds the rules, watch and targets: unset ATUALIZA_RULES, ATUALIZA_WATCH and ATUALIZA_SSH_TARGETS")
 	}
-	if c.sources["watch"] && c.watchFile == "" {
-		return nil, fmt.Errorf("source watch needs ATUALIZA_WATCH")
+	if c.sources["ssh"] && ((c.sshTargets == "" && c.configFile == "") || c.sshKey == "" || c.sshKnownHosts == "") {
+		return nil, fmt.Errorf("source ssh needs ATUALIZA_SSH_KEY, ATUALIZA_SSH_KNOWN_HOSTS and the targets (ATUALIZA_CONFIG or ATUALIZA_SSH_TARGETS)")
+	}
+	if c.sources["watch"] && c.watchFile == "" && c.configFile == "" {
+		return nil, fmt.Errorf("source watch needs ATUALIZA_CONFIG or ATUALIZA_WATCH")
 	}
 	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
 		return nil, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
@@ -166,7 +175,7 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N]|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N]|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -194,6 +203,9 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "config" {
+		os.Exit(configCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "db" {
 		os.Exit(dbCommand(os.Args[2:], os.Stdout, os.Stderr))
@@ -259,27 +271,19 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	dry, forceSummary, table := o.dry, o.forceReport, o.table
 	hc := &http.Client{Timeout: 60 * time.Second}
 	ua := "atualiza/" + version
-	rules, err := loadRules(c.rulesFile)
+	files, err := c.files()
 	if err != nil {
-		return "", fmt.Errorf("rules: %w", err)
+		return "", err
 	}
 	webMonitors, err := store.Monitors()
 	if err != nil {
 		return "", fmt.Errorf("monitors: %w", err)
 	}
+	rules, allWatches := roundLists(files, c.sources["watch"], webMonitors)
 	var fileWatches []Watch
 	if c.sources["watch"] {
-		f, err := os.Open(c.watchFile)
-		if err != nil {
-			return "", err
-		}
-		fileWatches, err = parseWatch(f)
-		f.Close()
-		if err != nil {
-			return "", err
-		}
+		fileWatches = files.Watches
 	}
-	rules, allWatches := mergeMonitors(rules, fileWatches, webMonitors)
 	webWatches := allWatches[len(fileWatches):]
 	st, err := store.State()
 	if err != nil {
@@ -304,15 +308,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		items = append(items, it...)
 	}
 	if c.sources["ssh"] {
-		f, err := os.Open(c.sshTargets)
-		if err != nil {
-			return "", err
-		}
-		targets, skips, err := parseTargetsFile(f)
-		f.Close()
-		if err != nil {
-			return "", err
-		}
+		targets, skips := files.Targets, files.Skips
 		cfg, err := newSSHConfig(c.sshKey, c.sshKnownHosts)
 		if err != nil {
 			return "", err

@@ -41,7 +41,10 @@ func (s *server) credentialRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /settings/credentials", s.auth.Require(auth.Admin, s.auth.CSRF(http.HandlerFunc(s.handleCredentialPost))))
 }
 
-func (s *server) services() []string { return servicesFromFiles(s.cfg.rulesFile, s.cfg.watchFile) }
+func (s *server) services() []string {
+	f := s.fileLists()
+	return credentialServices(f.Rules, f.Watches)
+}
 
 func (s *server) renderCredentials(w http.ResponseWriter, r *http.Request, status int, msg, errKey string) {
 	u, _ := s.auth.User(r)

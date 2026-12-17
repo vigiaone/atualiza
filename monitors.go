@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -226,6 +227,17 @@ func loadMonitors(path string) ([]Monitor, error) {
 }
 
 // mergeMonitors adds the active web monitors to what came from the files.
+// roundLists: the rules and watches of one round, the file's first (the first matching rule
+// wins), then the web monitors (Web set). It merges into copies: files may be the worker's
+// loaded config, shared by every round.
+func roundLists(files *Files, watchOn bool, ms []Monitor) ([]Rule, []Watch) {
+	var ws []Watch
+	if watchOn {
+		ws = slices.Clone(files.Watches)
+	}
+	return mergeMonitors(slices.Clone(files.Rules), ws, ms)
+}
+
 func mergeMonitors(rules []Rule, watches []Watch, ms []Monitor) ([]Rule, []Watch) {
 	names := map[string]bool{}
 	for _, w := range watches {

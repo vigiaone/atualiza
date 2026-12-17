@@ -195,7 +195,7 @@ paths:
       tags: [meta]
       operationId: health
       summary: The app's health in the family's common format
-      description: "`checks`: `worker` (seen in the last 2 minutes) and `last_round` (within twice the schedule's interval)."
+      description: "`checks`: `worker` (seen in the last 2 minutes), `last_round` (within twice the schedule's interval) and, with ATUALIZA_CONFIG, `config` (degraded while the worker refuses the file or runs on its last accepted copy)."
       responses:
         "200":
           description: ok or degraded.

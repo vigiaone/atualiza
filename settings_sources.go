@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -20,16 +21,19 @@ type sshRow struct {
 
 type sourcesView struct {
 	pageView
-	Seen       sourcesSeen
-	Saved      GitSource
-	HasSaved   bool
-	Form       GitSource
-	GitImages  int
-	GitNote    string
-	SSH        []sshRow
-	CanEdit    bool
-	Msg, Err   string
-	ReportTime time.Time
+	Seen        sourcesSeen
+	Files       filesSeen // the config file as the worker last read it (Files.Path empty: three text files)
+	FilesLists  string
+	FilesLoaded string
+	Saved       GitSource
+	HasSaved    bool
+	Form        GitSource
+	GitImages   int
+	GitNote     string
+	SSH         []sshRow
+	CanEdit     bool
+	Msg, Err    string
+	ReportTime  time.Time
 }
 
 func (s *server) sourceRoutes(mux *http.ServeMux) {
@@ -44,6 +48,15 @@ func (s *server) renderSources(w http.ResponseWriter, r *http.Request, status in
 	v := sourcesView{pageView: s.settingsView(w, r, "sources"), CanEdit: u.Level >= auth.Admin, Err: errKey}
 	if _, err := s.st.getJSON("sources_seen", &v.Seen); err != nil {
 		log.Printf("sources: %v", err)
+	}
+	if f, ok, err := s.st.FilesSeen(); err != nil {
+		log.Printf("sources: %v", err)
+	} else if ok {
+		v.Files = f
+		v.FilesLists = fmt.Sprintf(v.T["src_conf_counts"], len(f.Rules), len(f.Watch), f.Targets, f.Skips)
+		if f.LoadedAt != nil {
+			v.FilesLoaded = f.LoadedAt.In(s.cfg.loc).Format("2006-01-02 15:04")
+		}
 	}
 	v.Saved, v.HasSaved, _ = s.st.GitSource()
 	switch {

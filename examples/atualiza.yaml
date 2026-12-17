@@ -1,0 +1,73 @@
+# atualiza configuration (decision 0003): what the probe reaches, which containers to leave out,
+# where each image's releases are (the first rule that matches wins) and software outside
+# containers. No secrets here: tokens and keys stay in the environment.
+
+targets:
+  # Hosts the probe runs on: name  address[:port]  [user, default root]
+  # A Proxmox node also reports the containers inside its running LXCs and VMs.
+  - name: pve1
+    address: pve1.example.org:22
+  - name: mail
+    address: 203.0.113.5:44400
+
+skip:
+  # Containers to leave out (CI job containers on a runner): skip <target>/<guest> [container-glob ...]
+  # guest is the LXC/VM name as Proxmox shows it, or - for the host itself; no glob = every container.
+  - where: pve1/ci-runner
+    containers:
+      - runner-*-project-*-concurrent-*
+      - FORGEJO-ACTIONS-TASK-*
+      - GITEA-ACTIONS-TASK-*
+
+rules:
+  # Where an image's releases live, when it isn't the obvious place.
+  # Default: ghcr.io/<owner>/<repo> -> GitHub releases of owner/repo; anything else -> Docker Hub.
+  # pattern ("*" at the end = prefix)      kind         target
+  - pattern: ghcr.io/techarohq/anubis
+    kind: github
+    target: TecharoHQ/anubis
+  - pattern: lscr.io/linuxserver/*
+    kind: hub
+    target: linuxserver/{name}
+  - pattern: codeberg.org/forgejo/forgejo
+    kind: gitea
+    target: https://codeberg.org|forgejo/forgejo
+  # a HelmChart (RKE2/k3s helm-controller) in a deployment.yaml shows up as helm/<chart>;
+  # its versions come from the chart repository's index.yaml
+  - pattern: helm/falco
+    kind: helm
+    target: https://falcosecurity.github.io/charts|falco
+  - pattern: helm/gateway-helm
+    kind: github
+    target: envoyproxy/gateway
+  - pattern: registry.example.org/images/elk
+    kind: build
+    build: github
+    target: elk-zone/elk
+  - pattern: registry.example.org/*
+    kind: custom
+  - pattern: excalidraw/excalidraw
+    kind: latest-only
+  # leave out of the round altogether
+  - pattern: busybox
+    kind: ignore
+
+watch:
+  # Software that isn't a container image we can see. One per line:
+  # name        current (version, or json:<url>#<field.path>)                 kind    target
+  - name: peertube
+    current: json:https://tube.example.org/api/v1/config#serverVersion
+    kind: github
+    target: Chocobozzz/PeerTube
+  - name: mastodon
+    current: json:https://social.example.org/api/v2/instance#version
+    kind: github
+    target: mastodon/mastodon
+  - name: gitlab
+    current: json:https://gitlab.example.org/api/v4/version#version
+    kind: gitlab
+    target: https://gitlab.com|gitlab-org/gitlab
+  - name: pmg
+    current: 8.2.1
+    kind: github
+    target: proxmox/pmg-api

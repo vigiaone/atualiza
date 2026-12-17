@@ -120,6 +120,12 @@ func TestMergeMonitors(t *testing.T) {
 // --- the page ---------------------------------------------------------------------------
 
 func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
+	return monitorsServerWith(t, true)
+}
+
+// monitorsServerWith: rulesFile false is a page with ATUALIZA_CONFIG on the worker (no file
+// mounted: the page shows what the worker publishes).
+func monitorsServerWith(t *testing.T, rulesFile bool) (*httptest.Server, string, *auth.Local) {
 	dir := testDir(t)
 	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now()})
 	writeJSON(filepath.Join(dir, "state.json"), State{})
@@ -130,6 +136,9 @@ func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
 		"ATUALIZA_RULES": filepath.Join(dir, "rules"),
 	} {
 		t.Setenv(k, v)
+	}
+	if !rulesFile {
+		t.Setenv("ATUALIZA_RULES", "")
 	}
 	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
 	if err != nil {

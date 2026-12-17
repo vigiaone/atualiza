@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
@@ -56,7 +57,8 @@ CREATE TABLE monitors (
 // Migrations are every PostgreSQL migration of the store, goweb's tables first.
 func Migrations() []pgkit.Migration {
 	var m []pgkit.Migration
-	for _, x := range [][]pgkit.Migration{jobs.PostgresMigrations, creds.PostgresMigrations, notify.PostgresMigrations, pgSchema} {
+	// confkit's (the last good config file, 0.12) come after atualiza-1: migrations only append
+	for _, x := range [][]pgkit.Migration{jobs.PostgresMigrations, creds.PostgresMigrations, notify.PostgresMigrations, pgSchema, confkit.PostgresMigrations} {
 		m = append(m, x...)
 	}
 	return m
@@ -112,7 +114,7 @@ func openStore(target string, readOnly bool) (*Store, error) {
 	if isDSN(target) {
 		db, err = pgkit.Open(target, pgkit.Options{ReadOnly: readOnly}, Migrations()...)
 	} else {
-		db, err = sqlitekit.Open(target, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema)
+		db, err = sqlitekit.Open(target, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema, confkit.Schema)
 	}
 	if err != nil {
 		return nil, err

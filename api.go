@@ -293,5 +293,24 @@ func (s *server) apiHealth(w http.ResponseWriter, _ *http.Request) {
 	default:
 		h.Checks["last_round"] = api.Check{Status: api.StatusOK, At: api.Time(last)}
 	}
+	// the config file (ATUALIZA_CONFIG): a refused one keeps the lists in force, so it degrades
+	if f, ok, err := s.st.FilesSeen(); err == nil && ok && f.Path != "" {
+		switch {
+		case f.Error != "":
+			h.Checks["config"] = api.Check{Status: api.StatusDegraded, Detail: "the config file was refused: the last accepted one is in use", At: timeOr(f.ErrorAt)}
+		case f.FromLastGood:
+			h.Checks["config"] = api.Check{Status: api.StatusDegraded, Detail: "running on the last accepted copy of the config file"}
+		default:
+			h.Checks["config"] = api.Check{Status: api.StatusOK, At: timeOr(f.LoadedAt)}
+		}
+	}
 	api.WriteHealth(w, h)
+}
+
+// timeOr: api.Time of t, nil for none.
+func timeOr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	return api.Time(*t)
 }

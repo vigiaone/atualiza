@@ -7,8 +7,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -89,21 +87,14 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
 	fileN := 0
-	for _, ff := range []struct{ path, kind string }{{s.cfg.rulesFile, "image"}, {s.cfg.watchFile, "project"}} {
-		if ff.path == "" {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Clean(ff.path)) // #nosec G304 -- path from the operator's configuration
-		if err != nil {
-			log.Printf("monitors: %v", err)
-			continue
-		}
-		for _, l := range strings.Split(string(b), "\n") {
-			if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
-				l, _, _ = strings.Cut(l, " #")
-				v.Rows = append(v.Rows, monitorRow{Monitor: Monitor{Type: ff.kind}, Line: strings.Join(strings.Fields(l), "   "), Origin: "file", FileIdx: fileN})
-				fileN++
-			}
+	files := s.fileLists()
+	for _, ff := range []struct {
+		lines []string
+		kind  string
+	}{{files.RuleLines, "image"}, {files.WatchLines, "project"}} {
+		for _, l := range ff.lines {
+			v.Rows = append(v.Rows, monitorRow{Monitor: Monitor{Type: ff.kind}, Line: strings.Join(strings.Fields(l), "   "), Origin: "file", FileIdx: fileN})
+			fileN++
 		}
 	}
 	ms, err := s.st.Monitors()

@@ -82,8 +82,21 @@ up in the next round. The rest is one line of text:
 | compare your own build of someone else's app | `pattern build github owner/repo` in the rules file |
 | watch a chart installed by a HelmChart (RKE2/k3s) | `helm/<chart> helm https://charts.example.org\|<chart>` in the rules file (or a GitHub repo whose tags are the chart's versions) |
 
-See [`examples/`](examples/) for the three files. Patterns ending in `*` match a prefix; the first
-matching rule wins.
+See [`examples/`](examples/) for the three files, and [`examples/atualiza.yaml`](examples/atualiza.yaml)
+for the same lists in one YAML file (`ATUALIZA_CONFIG`, from 0.12; decision 0003). Patterns
+ending in `*` match a prefix; the first matching rule wins.
+
+The YAML holds four lists, `targets`, `skip`, `rules` and `watch`, whose entries mean exactly
+what the lines of the text files mean (each may carry a `note`). Turn existing files into one
+and check it with:
+
+```sh
+atualiza config import -rules rules -watch watch -targets targets > atualiza.yaml
+atualiza config check atualiza.yaml
+```
+
+The worker reads the file again when it changes and takes it only if it loads; replace it
+atomically (write a temporary file, then `mv`). Secrets never go in it.
 
 The watch file takes the current version either written down (update the line when you upgrade)
 or read on every round from a JSON endpoint, like `json:https://tube.example.org/api/v1/config#serverVersion`.
@@ -272,7 +285,7 @@ token is revoked right after. Set `ATUALIZA_REPORT_URL` on the rounds to link to
 | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
 | `ATUALIZA_SITE`, `ATUALIZA_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
 | `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file: imported into the database once, then no longer used |
-| `ATUALIZA_RULES`, `ATUALIZA_WATCH` | | optional on the page: listed read-only on Monitors |
+| `ATUALIZA_RULES`, `ATUALIZA_WATCH` | | optional on the page: listed read-only on Monitors (with `ATUALIZA_CONFIG` the page shows what the worker publishes instead) |
 
 Sign-in comes from [open/gcn/goweb](https://gitlab.gutocarvalho.net/open/gcn/goweb) (`auth`),
 which documents every `ATUALIZA_*` sign-in variable (OIDC issuer, `ATUALIZA_AUTH_KEY` and
@@ -291,6 +304,7 @@ set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it opti
 | `ATUALIZA_K8S_REF` | `main` | branch or tag |
 | `ATUALIZA_K8S_PATH` | `apps` | directory with one subdirectory per app (`<app>/deployment.yaml`) |
 | `ATUALIZA_K8S_TOKEN` | | only for a private repository (`read_repository`) |
+| `ATUALIZA_CONFIG` | | `atualiza.yaml`: targets, skips, rules and watch in one file (instead of the three below) |
 | `ATUALIZA_SSH_TARGETS` | | targets file |
 | `ATUALIZA_SSH_KEY` | | the bot's private key |
 | `ATUALIZA_SSH_KNOWN_HOSTS` | | known_hosts with every target |

@@ -7,10 +7,10 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
 )
@@ -26,10 +26,11 @@ const (
 )
 
 type worker struct {
-	cfg *config
-	st  *Store
-	key *seal.Key // opens what the page sealed; nil = nothing can be saved there
-	now func() time.Time
+	cfg  *config
+	conf *confkit.Reloader[*Files] // atualiza.yaml, read again when it changes; nil without ATUALIZA_CONFIG
+	st   *Store
+	key  *seal.Key // opens what the page sealed; nil = nothing can be saved there
+	now  func() time.Time
 	// credClient checks credentials (tests point it at fakes); nil = public addresses only
 	credClient *http.Client
 }
@@ -55,6 +56,10 @@ func runWorker(args []string) int {
 		log.Printf("ATUALIZA_REPORT names a weekday: the worker's report is daily (change it on the Schedule page)")
 	}
 	w := &worker{cfg: c, st: st, now: time.Now}
+	if err := w.openConfig(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	if k := os.Getenv("ATUALIZA_WORKER_KEY"); k != "" {
 		if w.key, err = seal.ParsePrivate(k); err != nil {
 			fmt.Fprintln(os.Stderr, "ATUALIZA_WORKER_KEY:", err)
@@ -71,6 +76,28 @@ func runWorker(args []string) int {
 	return 0
 }
 
+// openConfig loads atualiza.yaml (ATUALIZA_CONFIG) for the worker, which reads it again each
+// tick. The last good copy is kept in the database: a restart on a broken file starts on it.
+func (w *worker) openConfig() error {
+	path := w.cfg.configFile
+	if path == "" {
+		return nil
+	}
+	conf, err := confkit.NewReloader(path, confkit.Options{LastGood: w.st.LastGood()}, func(b []byte) (*Files, error) {
+		return ParseConfigFile(path, b)
+	})
+	if err != nil {
+		return err
+	}
+	var status confkit.Status
+	w.conf = conf
+	w.cfg.loaded, status = conf.Current()
+	if status.FromLastGood {
+		log.Printf("config %s refused, started on the last good copy: %v", path, status.Err)
+	}
+	return nil
+}
+
 // defaultSchedule is the cron's: a round every hour at :47, the report at ATUALIZA_REPORT's
 // hour, in ATUALIZA_TIMEZONE. Written on the first tick; afterwards the page changes it.
 func defaultSchedule(c *config) jobs.Schedule {
@@ -85,6 +112,8 @@ func (w *worker) runner() *jobs.Runner {
 		Default:  defaultSchedule(w.cfg),
 		LastRun:  w.st.LastRound,
 		BeforeTick: func(time.Time) {
+			w.reload()
+			w.publishFiles()
 			if w.key != nil {
 				if err := w.st.SetMeta("worker_pubkey", w.key.PublicHex()); err != nil {
 					log.Printf("worker key: %v", err)
@@ -157,27 +186,19 @@ func (w *worker) round(report bool) jobs.Handler {
 // services: the credentials the page offers for this configuration: github, dockerhub
 // and a slot per GitLab/Forgejo host the rules and watch files name.
 func (w *worker) services() []string {
-	return servicesFor(w.cfg.rulesFile, w.cfg.watchFile, withPageSources(w.cfg, w.st))
+	f, err := w.cfg.files()
+	if err != nil {
+		f = &Files{}
+	}
+	return servicesFor(f, withPageSources(w.cfg, w.st))
 }
 
-// servicesFromFiles: the operator's files only (web monitors are looked up without host
-// tokens). The page and the worker read the same files.
-func servicesFor(rulesFile, watchFile string, c *config) []string {
-	out := servicesFromFiles(rulesFile, watchFile)
+// servicesFor: the operator's lists only (web monitors are looked up without host tokens),
+// plus the Kubernetes manifests' GitLab.
+func servicesFor(f *Files, c *config) []string {
+	out := credentialServices(f.Rules, f.Watches)
 	if h := hostOf(c.k8sGitLab); c.sources["k8s"] && h != "" && !slices.Contains(out, "gitlab@"+h) {
 		out = append(out, "gitlab@"+h) // the Kubernetes manifests' GitLab
 	}
 	return out
-}
-
-func servicesFromFiles(rulesFile, watchFile string) []string {
-	rules, _ := loadRules(rulesFile)
-	var watches []Watch
-	if watchFile != "" {
-		if f, err := os.Open(filepath.Clean(watchFile)); err == nil { // #nosec G304 -- operator's configuration
-			watches, _ = parseWatch(f)
-			f.Close()
-		}
-	}
-	return credentialServices(rules, watches)
 }

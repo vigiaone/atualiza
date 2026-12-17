@@ -157,7 +157,7 @@ func TestSourcesPage(t *testing.T) {
 	if !c.sources["k8s"] || c.k8sGitLab != "https://git.other.example" || c.k8sProject != "ops/cluster" || c.k8sRef != "prod" {
 		t.Fatalf("applied: %+v", c)
 	}
-	if svcs := servicesFor("", "", c); !slices.Contains(svcs, "gitlab@git.other.example") {
+	if svcs := servicesFor(&Files{}, c); !slices.Contains(svcs, "gitlab@git.other.example") {
 		t.Fatalf("no credential slot for the Git source's host: %v", svcs)
 	}
 }

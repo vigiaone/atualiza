@@ -3,6 +3,26 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.12.0 — 2026-12-17
+
+### Added
+- **One YAML file** (decision 0003): `ATUALIZA_CONFIG` names `atualiza.yaml` with the targets,
+  the skips, the rules (in order, the first match wins) and the watch list, each entry with an
+  optional `note`. The three text files still work; setting both forms is refused.
+- `atualiza config import -rules R -watch W -targets T` writes the YAML of the three files
+  (comments kept, checked to read back to the same lists); `atualiza config check <file>`.
+- The worker reloads the file when it changes, keeps the one in force when the new one doesn't
+  load, and starts on the last good copy (kept in the database) after a restart on a broken file.
+
+- Settings → Sources shows the config file: when it was accepted, its lists, and a warning when
+  the worker refused a new version or started on the last good copy. `/api/v1/health` gains a
+  `config` check, degraded in those two cases.
+
+### Changed
+- The Monitors and Credentials pages take the file's entries from what the worker publishes:
+  with `ATUALIZA_CONFIG` the page needs no file mounted. With the text files on the page, a
+  broken rules file no longer hides the watch file's entries (each is read on its own).
+
 ## 0.11.0 — 2026-12-17
 
 ### Added

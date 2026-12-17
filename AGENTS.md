@@ -19,8 +19,9 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
   first cases in `TestClassify` come from running that script: don't change them to make a new
   rule pass. New behaviour gets new cases, marked as not in versions.py.
 - **Nothing instance-specific in the code.** Hosts, repositories, accounts, upstream exceptions:
-  all in environment variables and the three files (`examples/`). A rule that only makes sense
-  for one deployment belongs in that deployment's rules file.
+  all in environment variables and the config file (`examples/`: `atualiza.yaml`, or the three
+  text files). A rule that only makes sense for one deployment belongs in that deployment's
+  config.
 - **The probe stays read-only and self-limiting.** It runs as root through a forced command, so
   it never takes arguments, never writes outside its lock file, and must give up (not wait) when
   `/etc/pve` doesn't answer.
@@ -32,6 +33,11 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
   store's `rdb`/`rtx` (rebound on PostgreSQL), a new PostgreSQL table or column is a new
   migration in `pgSchema` (never edit a released one), and every store test runs on both
   (`testDir` in `testdb_test.go`; `GOWEB_TEST_BACKEND=postgres` with `GOWEB_TEST_POSTGRES`).
+- **The YAML and the three files mean the same thing** (decision 0003): a YAML entry becomes the
+  line the text file would hold and goes through the same parser (`config_file.go`); never add a
+  check to one form only. `config import` refuses a YAML that does not read back to the same
+  lists (`TestConfigImportMatchesTextFiles`). The worker takes a changed file only if it loads
+  and merges web monitors into a copy of the file's lists (`TestWorkerConfigReload`).
 - **Scheduling lives in the database, never in cron.** The worker (`worker.go`, goweb `jobs`)
   queues and runs rounds and the report; the page writes the schedule and queues "run now", and
   never runs a round itself (it holds no secret).

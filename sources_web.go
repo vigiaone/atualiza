@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -113,10 +111,9 @@ func (w *worker) publishSources() {
 			seen.GitOrigin = "page"
 		}
 	}
-	if c.sources["ssh"] && c.sshTargets != "" {
-		if f, err := os.Open(filepath.Clean(c.sshTargets)); err == nil { // #nosec G304 -- operator's configuration
-			seen.SSH, seen.Skips, _ = parseTargetsFile(f)
-			f.Close()
+	if c.sources["ssh"] {
+		if f, err := c.files(); err == nil {
+			seen.SSH, seen.Skips = f.Targets, f.Skips
 		}
 	}
 	if err := w.st.putJSON(w.st.db, "sources_seen", seen); err != nil {
