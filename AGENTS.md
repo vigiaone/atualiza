@@ -53,10 +53,16 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
   `TestHostTokensStayOnTheirHost`).
 - **The bot's posts don't change by accident.** `testdata/mastodon-posts.golden` pins them, through
   the environment's account and through an imported channel.
-- **The API only reads.** `api.go` serves `/api/v1` on goweb's `api.Router`, every route
-  behind `RequireToken` (viewer), never writing, queuing or touching a secret
-  (`TestAPIContract`). `openapi.yaml` is its contract, embedded and checked against the routes:
-  change both in the same commit.
+- **The API reads, and writes only web monitors and "run now"** (decision 0004). `api.go`
+  serves `/api/v1` on goweb's `api.Router`; reads behind `RequireToken` (viewer), writes
+  (`api_write.go`) behind `RequireScope` (`monitors:write`, `runs:write`): Bearer only, never a
+  session. A monitor written through the API goes through the page's checks and one write path
+  (`validate`, `conflict` inside `UpdateMonitors`); the file's names and patterns answer 409
+  `managed_by_file`. A `json:` version address is whole only for a `monitors:write` token or an
+  editor, shortened everywhere else, logs and audit included (`TestAPIWrites`). Channels,
+  credentials and the schedule are never written through the API. `openapi.yaml` is the
+  contract, embedded and checked against the routes: change both in the same commit
+  (`TestAPIContract`).
 - **Notification kinds are declared in goweb `notify`.** A kind needs its format in `sendTo`
   and `sendText` (`channels_worker.go`) and a test; without one it fails with "no format".
 - Every `VERSION` bump needs its `CHANGELOG.md` entry (`TestChangelogHasVersion`).

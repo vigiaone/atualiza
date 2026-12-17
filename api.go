@@ -42,6 +42,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	r.Handle("GET /monitors", guard(http.HandlerFunc(s.apiMonitors)))
 	r.Handle("GET /runs", guard(http.HandlerFunc(s.apiRuns)))
 	r.Handle("GET /health", guard(http.HandlerFunc(s.apiHealth)))
+	s.writeRoutes(r, guard)
 	if err := r.ServeSpec(openapiDoc); err != nil {
 		panic(err) // the embedded document is checked by the tests
 	}
@@ -211,16 +212,16 @@ type apiMonitor struct {
 }
 
 // GET /api/v1/monitors: the rules and projects added on the page.
-func (s *server) apiMonitors(w http.ResponseWriter, _ *http.Request) {
+func (s *server) apiMonitors(w http.ResponseWriter, r *http.Request) {
 	ms, err := s.st.Monitors()
 	if err != nil {
 		s.apiFail(w, "monitors", err)
 		return
 	}
 	out := []apiMonitor{}
+	full := s.fullRead(r)
 	for _, m := range ms {
-		out = append(out, apiMonitor{ID: m.ID, Type: m.Type, Pattern: m.Pattern, Name: m.Name, Kind: m.Kind, Build: m.Build,
-			Target: m.Target, Current: m.Current, Note: m.Note, Paused: m.Paused, Author: m.Author, Created: api.Time(m.Created)})
+		out = append(out, apiMonitorOf(m, full))
 	}
 	api.JSON(w, http.StatusOK, struct {
 		Version  string       `json:"version"`

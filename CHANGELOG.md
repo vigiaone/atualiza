@@ -3,6 +3,31 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.13.0 — 2026-12-17
+
+### Added
+- **Write API** (decision 0004), for a CLI or an MCP server: `POST /api/v1/monitors`,
+  `PUT` and `DELETE /api/v1/monitors/{id}` (scope `monitors:write`) add, replace (paused
+  included) and remove web monitors with the page's checks; `POST /api/v1/runs`
+  `{"kind": "round"|"report"}` (scope `runs:write`) queues one now. Writes take a Bearer token
+  only, never a browser session. `atualiza token add <name> --scope S` makes such a token.
+- `GET /api/v1/monitors/{id}` and `GET /api/v1/config` (the config file as the worker last read
+  it: path, when, refused or not, its lines).
+
+### Changed
+- A web monitor can't take a project name or an image pattern the config file has (409
+  `managed_by_file` on the API, a message on the page), nor one another web monitor has
+  (without regard to case): two monitors with the same pattern and different kinds were
+  accepted before, and the second one was never used.
+- A JSON version address (`json:https://...`, which may carry a token) is shown whole on the
+  API only to a token holding `monitors:write`; other readers get its scheme and host, as the
+  page's viewers do. Before, `GET /api/v1/monitors` gave it whole to every reader.
+
+### Fixed
+- A web monitor's fields take visible ASCII only, and the line they make must parse back to the
+  same fields: a no-break space (or another Unicode space) in a field split the line into
+  other fields when the round read it, past the checks (`custom`, https only, uniqueness).
+
 ## 0.12.1 — 2026-12-17
 
 ### Fixed

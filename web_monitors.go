@@ -86,8 +86,8 @@ func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status i
 	v.Account, v.At, v.Local, v.Nav = u.Name, u.Provider == "mastodon", u.Provider == "local", "monitors"
 	v.Admin = u.Level >= auth.Admin
 	v.CSRF = s.auth.CSRFInput(w, r)
-	fileN := 0
 	files := s.fileLists()
+	fileN := 0
 	for _, ff := range []struct {
 		lines []string
 		kind  string
@@ -236,13 +236,11 @@ func (s *server) handleMonitorPost(w http.ResponseWriter, r *http.Request) {
 	u, _ := s.auth.User(r)
 	m.ID, m.Author, m.Created = newMonitorID(), u.ID, time.Now().UTC()
 	err = s.st.UpdateMonitors(func(ms []Monitor) ([]Monitor, error) {
-		if len(ms) >= 500 {
-			return nil, errors.New("too many monitors")
+		if len(ms) >= maxMonitors {
+			return nil, errTooMany
 		}
-		for _, o := range ms {
-			if o.Line() == m.Line() {
-				return nil, errDuplicate
-			}
+		if err := conflict(ms, m, s.fileLists()); err != nil {
+			return nil, err
 		}
 		return append(ms, m), nil
 	})
@@ -250,16 +248,24 @@ func (s *server) handleMonitorPost(w http.ResponseWriter, r *http.Request) {
 		s.renderMonitors(w, r, http.StatusConflict, f, nil, "", "", "mon_e_duplicate")
 		return
 	}
+	if errors.Is(err, errFileTaken) {
+		s.renderMonitors(w, r, http.StatusConflict, f, nil, "", "", "mon_e_file")
+		return
+	}
 	if err != nil {
 		log.Printf("monitors: %v", err)
 		s.renderError(w, r, http.StatusInternalServerError, "internal")
 		return
 	}
-	s.audit.write(u.ID, u.Level.String(), "monitor-add", m.ID+" "+m.Line())
+	s.audit.write(u.ID, u.Level.String(), "monitor-add", m.ID+" "+redactJSON(m.Line()))
 	http.Redirect(w, r, "/monitors?done=added", http.StatusSeeOther)
 }
 
+// maxMonitors caps the web monitors (page and API together).
+const maxMonitors = 500
+
 var (
+	errTooMany   = errors.New("too many monitors")
 	errDuplicate = errors.New("duplicate")
 	errNoLatest  = errors.New("no newer version known")
 )
@@ -328,7 +334,7 @@ func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := s.auth.User(r)
-	s.audit.write(u.ID, u.Level.String(), "monitor-"+action, id+" "+line)
+	s.audit.write(u.ID, u.Level.String(), "monitor-"+action, id+" "+redactJSON(line))
 	done := map[string]string{"pause": "paused", "resume": "resumed", "remove": "removed", "updated": "updated"}[action]
 	http.Redirect(w, r, "/monitors?done="+done, http.StatusSeeOther)
 }
@@ -400,18 +406,23 @@ func shortErr(err error) string {
 func redactJSON(line string) string {
 	f := strings.Fields(line)
 	for i, x := range f {
-		spec, ok := strings.CutPrefix(x, "json:")
-		if !ok {
-			continue
-		}
-		u, field, _ := strings.Cut(spec, "#")
-		if p, err := url.Parse(u); err == nil && p.Host != "" {
-			f[i] = "json:" + p.Scheme + "://" + p.Host + "/…#" + field
-		} else {
-			f[i] = "json:…"
-		}
+		f[i] = redactCurrent(x)
 	}
 	return strings.Join(f, "   ")
+}
+
+// redactCurrent keeps only the scheme and host of a json:URL#field version source; any other
+// value is returned as it is.
+func redactCurrent(x string) string {
+	spec, ok := strings.CutPrefix(x, "json:")
+	if !ok {
+		return x
+	}
+	u, field, _ := strings.Cut(spec, "#")
+	if p, err := url.Parse(u); err == nil && p.Host != "" {
+		return "json:" + p.Scheme + "://" + p.Host + "/…#" + field
+	}
+	return "json:…"
 }
 
 // lineForm turns a line of the rules or watch file into the form that would make it.

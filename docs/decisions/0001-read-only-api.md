@@ -1,6 +1,6 @@
 # 0001. A read-only API under /api/v1, with an OpenAPI contract
 
-- Status: Accepted
+- Status: Accepted (amended by [0004](0004-write-api.md): web monitors and "run now" can be written)
 - Date: 2026-12-16
 
 ## Context

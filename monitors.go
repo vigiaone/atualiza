@@ -76,9 +76,11 @@ var errMonitor = errors.New("invalid monitor")
 // validate checks a monitor from the web: no field can smuggle a second field or a comment,
 // the line parses, and every URL is https to a public host.
 func (m Monitor) validate() error {
+	// visible ASCII only: the parsers split on any Unicode space (strings.Fields), so a
+	// no-break space would let one field slip into the next and skip the checks below
 	for _, v := range []string{m.Pattern, m.Kind, m.Build, m.Target, m.Name, m.Current} {
-		if strings.ContainsAny(v, " \t\r\n") || len(v) > 300 {
-			return fmt.Errorf("%w: spaces or too long", errMonitor)
+		if len(v) > 300 || strings.IndexFunc(v, func(r rune) bool { return r < 0x21 || r > 0x7e }) >= 0 {
+			return fmt.Errorf("%w: spaces, other characters or too long", errMonitor)
 		}
 	}
 	if len(m.Note) > 200 || strings.ContainsAny(m.Note, "\r\n") {
@@ -109,6 +111,14 @@ func (m Monitor) validate() error {
 		}
 	default:
 		return fmt.Errorf("%w: type", errMonitor)
+	}
+	// the line, parsed back, must be exactly these fields: what a round uses is what was checked
+	if m.Type == "image" {
+		if r := m.rule(); r.Pattern != m.Pattern || r.Kind != m.Kind || r.Build != m.Build || r.Target != m.Target {
+			return fmt.Errorf("%w: fields", errMonitor)
+		}
+	} else if w := m.watch(); w.Name != m.Name || w.Current != m.Current || w.Kind != m.Kind || w.Target != m.Target {
+		return fmt.Errorf("%w: fields", errMonitor)
 	}
 	if base, _, ok := strings.Cut(m.Target, "|"); ok {
 		if err := publicHTTPS(base); err != nil {
@@ -196,6 +206,42 @@ func publicClient(timeout time.Duration) *http.Client {
 			return nil
 		},
 	}
+}
+
+// errFileTaken: the monitor names what the config file already sets (a project of the
+// watch list, an image pattern of the rules). The file comes first in a round, so the web
+// monitor would never be used.
+var errFileTaken = errors.New("managed by the file")
+
+// conflict checks m against the other web monitors and the file's lists, the same way for the
+// page and the API (decision 0004): a project name and an image pattern are each unique
+// (without regard to case) among the web monitors, so a client can find a monitor by them;
+// one the file has is errFileTaken. m's own id is skipped (a change keeps its name).
+func conflict(ms []Monitor, m Monitor, file *Files) error {
+	if file != nil {
+		if m.Type == "project" {
+			for _, w := range file.Watches {
+				if strings.EqualFold(w.Name, m.Name) {
+					return errFileTaken
+				}
+			}
+		} else {
+			for _, r := range file.Rules {
+				if strings.EqualFold(r.Pattern, m.Pattern) {
+					return errFileTaken
+				}
+			}
+		}
+	}
+	for _, o := range ms {
+		if o.ID == m.ID || o.Type != m.Type {
+			continue
+		}
+		if m.Type == "project" && strings.EqualFold(o.Name, m.Name) || m.Type != "project" && strings.EqualFold(o.Pattern, m.Pattern) {
+			return errDuplicate
+		}
+	}
+	return nil
 }
 
 func newMonitorID() string {

@@ -2,11 +2,23 @@ openapi: 3.1.0
 info:
   title: atualiza API
   version: "1"
-  summary: Which images run behind their upstream, read from atualiza's last round.
+  summary: Which images run behind their upstream, from atualiza's last round; web monitors and "run now" can be written.
   description: |
-    Read-only. Every route needs a token (`Authorization: Bearer atualiza_...`) or a
-    signed-in session: the report says what runs where. Nothing here writes, queues a job
-    or reads a secret.
+    Every route needs a token (`Authorization: Bearer atualiza_...`) or a signed-in session:
+    the report says what runs where. Reading needs the `read` scope (every token made
+    without scopes has it).
+
+    Writes (decision 0004) need a Bearer token holding the route's scope (`monitors:write`,
+    `runs:write`); a browser session never writes. They are what the CLI and the MCP server
+    use: web monitors (the same as the ones added on the page) and "run now". What the
+    config file sets is read-only: a monitor with a file's project name or image pattern
+    answers 409 `managed_by_file`; change it in the file. Channels, credentials and the
+    schedule stay on the page (their secrets are sealed for the worker in the browser).
+
+    A JSON version address (`current: json:https://...#field`) may carry a token: it is
+    returned whole only to a token holding `monitors:write` (or an editor's session);
+    other readers get the scheme and host. Sending the shortened form back in a `PUT`
+    keeps the stored address.
 
     Shape shared by every app of the family (open/gcn/goweb, package api, decision 0009):
     JSON objects that carry `version`; lists under their own name with `total`, `limit` and
@@ -139,24 +151,111 @@ paths:
                   version: {type: string}
                   monitors:
                     type: array
-                    items:
-                      type: object
-                      properties:
-                        id: {type: string}
-                        type: {type: string, enum: [image, project]}
-                        pattern: {type: string}
-                        name: {type: string}
-                        kind: {type: string}
-                        build: {type: string}
-                        target: {type: string}
-                        current: {type: string}
-                        note: {type: string}
-                        paused: {type: boolean}
-                        author: {type: string}
-                        created_at: {$ref: "#/components/schemas/Time"}
+                    items: {$ref: "#/components/schemas/Monitor"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/Internal"}
+    post:
+      tags: [monitors]
+      operationId: createMonitor
+      summary: Add a web monitor (as the page's form does)
+      security:
+        - bearer: [monitors:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MonitorWrite"}
+      responses:
+        "201": {$ref: "#/components/responses/OneMonitor"}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Invalid"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/monitors/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, maxLength: 40}
+    get:
+      tags: [monitors]
+      operationId: getMonitor
+      summary: One web monitor
+      responses:
+        "200": {$ref: "#/components/responses/OneMonitor"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
+    put:
+      tags: [monitors]
+      operationId: putMonitor
+      summary: Replace a web monitor's settings (paused included); id, type, author and creation time do not change
+      security:
+        - bearer: [monitors:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MonitorWrite"}
+      responses:
+        "200": {$ref: "#/components/responses/OneMonitor"}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Invalid"}
+        "500": {$ref: "#/components/responses/Internal"}
+    delete:
+      tags: [monitors]
+      operationId: deleteMonitor
+      summary: Remove a web monitor
+      security:
+        - bearer: [monitors:write]
+      responses:
+        "204": {description: Removed.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/v1/runs:
+    post:
+      tags: [worker]
+      operationId: runNow
+      summary: Queue a round or the report now; the worker runs it
+      security:
+        - bearer: [runs:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              additionalProperties: false
+              properties:
+                kind: {type: string, enum: [round, report]}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, queued, kind, at]
+                properties:
+                  version: {type: string}
+                  queued: {type: boolean}
+                  kind: {type: string}
+                  at: {$ref: "#/components/schemas/Time"}
+        "400": {$ref: "#/components/responses/BadBody"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Invalid"}
+        "500": {$ref: "#/components/responses/Internal"}
     get:
       tags: [worker]
       operationId: listRuns
@@ -188,6 +287,41 @@ paths:
                         finished_at: {$ref: "#/components/schemas/Time"}
                         result: {type: string}
         "400": {$ref: "#/components/responses/BadParameter"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/config:
+    get:
+      tags: [meta]
+      operationId: config
+      summary: The config file as the worker last read it
+      description: "`reported` is false before the worker's first report; `stale` when it stopped reporting (over 5 minutes). `error` (the refusal's text, which may quote a line) only for a token holding `monitors:write` or an editor; `refused` for everyone."
+      responses:
+        "200":
+          description: The file's state and its lists, as lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, reported]
+                properties:
+                  version: {type: string}
+                  reported: {type: boolean}
+                  stale: {type: boolean}
+                  config:
+                    type: object
+                    properties:
+                      path: {type: string, description: "ATUALIZA_CONFIG; empty with the three text files"}
+                      digest: {type: string}
+                      loaded_at: {$ref: "#/components/schemas/Time"}
+                      from_last_good: {type: boolean}
+                      refused: {type: boolean}
+                      error: {type: string}
+                      error_at: {$ref: "#/components/schemas/Time"}
+                      rules: {type: array, items: {type: string}}
+                      watch: {type: array, items: {type: string}}
+                      targets: {type: integer}
+                      skips: {type: integer}
+                      seen_at: {$ref: "#/components/schemas/Time"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/Internal"}
   /api/v1/health:
@@ -225,7 +359,7 @@ components:
     bearer:
       type: http
       scheme: bearer
-      description: "`atualiza_<id>_<secret>`, made with `atualiza token add <name> [--days N]` in the web container. Reads only."
+      description: "`atualiza_<id>_<secret>`, made with `atualiza token add <name> [--days N] [--scope S]...` in the web container. Without `--scope` it only reads; a writer needs `--scope read` too if it reads."
   parameters:
     limit:
       name: limit
@@ -256,7 +390,81 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Problem"}
+    BadBody:
+      description: Not one JSON object with known fields only (`bad_parameter`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Forbidden:
+      description: The token lacks the route's scope, or a browser session tried to write.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    NotFound:
+      description: No such monitor (`not_found`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Conflict:
+      description: |
+        `managed_by_file`: the config file has this project name or image pattern, change it
+        there. `name_taken`: a web monitor has it. `too_many`: 500 web monitors at most.
+        `already_queued`: a round or report asked for by hand is waiting or running.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Invalid:
+      description: The monitor did not pass the page's checks, or the type changed (`invalid`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    OneMonitor:
+      description: The monitor as stored now.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, monitor]
+            properties:
+              version: {type: string}
+              monitor: {$ref: "#/components/schemas/Monitor"}
   schemas:
+    Monitor:
+      type: object
+      properties:
+        id: {type: string}
+        type: {type: string, enum: [image, project]}
+        pattern: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        build: {type: string}
+        target: {type: string}
+        current: {type: string}
+        note: {type: string}
+        paused: {type: boolean}
+        author: {type: string, description: "the page's account, or token:<name>"}
+        created_at: {$ref: "#/components/schemas/Time"}
+    MonitorWrite:
+      type: object
+      description: |
+        A line of the rules (`type: image`: pattern, kind, build, target) or of the watch list
+        (`type: project`: name, current, kind, target), checked as the page checks it: no
+        spaces, https to a public host, no `custom` kind (that one is the file's). `target`
+        takes the rules' form (`owner/repo`, `https://host|owner/repo`) or a repository URL.
+        A project name and an image pattern are unique among the web monitors, without
+        regard to case.
+      required: [type, kind]
+      additionalProperties: false
+      properties:
+        type: {type: string, enum: [image, project]}
+        pattern: {type: string, maxLength: 300}
+        kind: {type: string, description: "image: github, hub, gitea, gitlab, helm, build, latest-only, ignore; project: github, hub, gitea, gitlab, helm"}
+        build: {type: string, description: "kind build: where the base version's releases are"}
+        target: {type: string, maxLength: 300}
+        name: {type: string, maxLength: 300}
+        current: {type: string, maxLength: 300, description: "a version, or json:https://host/path#field"}
+        note: {type: string, maxLength: 200}
+        paused: {type: boolean}
     Time:
       description: RFC 3339 in UTC, or null when unknown.
       oneOf:

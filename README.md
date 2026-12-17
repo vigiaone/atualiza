@@ -328,27 +328,40 @@ set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it opti
 
 ## API
 
-A read-only JSON API in the same style as cve-watch and updates (open/gcn/goweb's `api`
-package). **The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1), also served at
+A JSON API in the same style as rastreia and registra (open/gcn/goweb's `api` package).
+**The contract is [`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1), also served at
 `GET /api/v1/openapi.json`; a test fails when a route and the document differ
-([decision 0001](docs/decisions/0001-read-only-api.md)).
+([decision 0001](docs/decisions/0001-read-only-api.md)). Web monitors and "run now" can be
+written ([decision 0004](docs/decisions/0004-write-api.md)): that is what a CLI or an MCP
+server uses.
 
 | Route | Returns |
 |---|---|
 | `GET /api/v1/items?status=&level=&source=&where=&image=&actionable=1&new=1&limit=&offset=` | every image of the last round, one per place it runs, with `total` |
 | `GET /api/v1/updates` | what the report page shows: one line per image:tag that needs action, with where it runs |
-| `GET /api/v1/monitors` | the rules and projects added on the page |
+| `GET /api/v1/monitors`, `GET /api/v1/monitors/{id}` | the rules and projects added on the page or through the API |
+| `GET /api/v1/config` | the config file as the worker last read it: path, when, refused or not, its lines |
 | `GET /api/v1/runs?limit=` | the worker's latest jobs |
-| `GET /api/v1/health` | `app`, `version`, `status` (ok/degraded/down), `checks` (`worker`, `last_round`) |
+| `GET /api/v1/health` | `app`, `version`, `status` (ok/degraded/down), `checks` (`worker`, `last_round`, `config`) |
+| `POST /api/v1/monitors`, `PUT` and `DELETE /api/v1/monitors/{id}` | a web monitor added, replaced (paused included), removed: scope `monitors:write` |
+| `POST /api/v1/runs` `{"kind": "round"}` or `"report"` | queued now (202); one of each kind at a time: scope `runs:write` |
 
-Every route needs a token or a signed-in session: the report says what runs where. Tokens live
-in `tokens.json` next to the local accounts (`ATUALIZA_AUDIT_DIR`):
+Every route needs a token or a signed-in session: the report says what runs where. Writes need
+a Bearer token holding the route's scope; a browser session never writes. What the config file
+sets is read-only: a monitor with one of its project names or image patterns answers 409
+`managed_by_file`. A JSON version address may carry a token: only a token holding
+`monitors:write` (or an editor on the page) sees it whole. Tokens live in `tokens.json` next to
+the local accounts (`ATUALIZA_AUDIT_DIR`):
 
 ```sh
-atualiza token add cve-watch --days 365   # prints the token once: put it straight in the vault
+atualiza token add rastreia --days 365   # reads only; prints the token once: straight into the vault
+atualiza token add mcp --days 90 --scope read --scope monitors:write --scope runs:write
 atualiza token list
 atualiza token revoke <id>
 curl -sS -H "Authorization: Bearer $ATUALIZA_TOKEN" 'https://atualiza.example/api/v1/items?actionable=1'
+curl -sS -H "Authorization: Bearer $ATUALIZA_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"type":"image","pattern":"ghcr.io/acme/app","kind":"github","target":"acme/app"}' \
+  https://atualiza.example/api/v1/monitors
 ```
 
 Repeated bad tokens from one address get 429; `ATUALIZA_TRUSTED_PROXIES` says whose
