@@ -588,7 +588,7 @@ func dbCommand(args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "ATUALIZA_DB must be the PostgreSQL DSN to import into")
 		return 2
 	}
-	if _, err := os.Stat(args[1]); err != nil {
+	if _, err := os.Stat(args[1]); err != nil { // #nosec G703 -- the operator's own argument on the command line
 		fmt.Fprintf(errw, "%s: no such file\n", args[1])
 		return 2
 	}
