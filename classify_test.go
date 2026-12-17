@@ -32,6 +32,9 @@ func TestClassify(t *testing.T) {
 		{"12.0.1", []string{"12.1", "12.1.0", "12.0.1"}, Verdict{StBehind, "12.1.0", "minor", ""}},
 		{"stable-11248-2", []string{"stable-11248-3", "stable-11248-2", "stable-11000-5"}, Verdict{StBehind, "stable-11248-3", "patch", ""}},
 		{"6.2-alpine", []string{"6.2.1-alpine", "7.4-alpine", "6.2-alpine"}, Verdict{StFloating, "6.2.1-alpine", "pin", "6.2.1-alpine"}},
+		// not in versions.py: "_" between the numbers (pgbouncer's GitHub releases)
+		{"1.24.1", []string{"pgbouncer_1_26_2", "pgbouncer_1_26_1", "pgbouncer_1_24_1"}, Verdict{StBehind, "pgbouncer_1_26_2", "minor", ""}},
+		{"1.26.2", []string{"pgbouncer_1_26_2", "pgbouncer_1_26_1"}, Verdict{StOK, "pgbouncer_1_26_2", "", ""}},
 	}
 	for _, c := range cases {
 		if got := classify(c.cur, c.tags); got != c.want {

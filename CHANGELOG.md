@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.10.1 — 2026-12-16
+
+### Fixed
+- Tags with `_` between the numbers of the version (`pgbouncer_1_26_2`, as PgBouncer names
+  its GitHub releases) are read as that version (1.26.2), so a watch line like
+  `pgbouncer 1.24.1 github pgbouncer/pgbouncer` compares. Before, only the first number was
+  seen and such a line never showed an update.
+
 ## 0.10.0 — 2026-12-16
 
 ### Added

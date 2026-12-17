@@ -35,6 +35,9 @@ var preRE = regexp.MustCompile(`(?i)(rc|beta|alpha|dev|nightly|pre|test|snapshot
 var tagRE = regexp.MustCompile(`^([a-zA-Z_-]*?)(\d+(?:\.\d+)*)(.*)$`)
 var buildRE = regexp.MustCompile(`^-(\d+)$`)
 
+// underscoreRE: a name, then a version with "_" between its numbers (at least two)
+var underscoreRE = regexp.MustCompile(`^[a-zA-Z][a-zA-Z-]*_(\d+(?:_\d+)+)$`)
+
 // tag is a parsed version tag: "version-2026.5.1" -> {"", [2026 5 1], ""};
 // "34-apache" -> {"", [34], "-apache"}.
 type tag struct {
@@ -49,13 +52,18 @@ func parseTag(s string) (tag, bool) {
 	if m == nil {
 		return tag{}, false
 	}
-	pre := m[1]
+	pre, numStr, rest := m[1], m[2], m[3]
+	// underscores as the version separator ("pgbouncer_1_26_2"): the name is a release
+	// prefix like "v" and the numbers are the version, 1.26.2
+	if u := underscoreRE.FindStringSubmatch(s); u != nil {
+		pre, numStr, rest = "", strings.ReplaceAll(u[1], "_", "."), ""
+	}
 	switch strings.ToLower(pre) {
 	case "v", "version-", "release-", "r":
 		pre = ""
 	}
-	nums := splitNums(m[2])
-	suf := m[3]
+	nums := splitNums(numStr)
+	suf := rest
 	// a numeric build/revision counts as one more component: 11146-1, 11.6-0
 	build := false
 	if b := buildRE.FindStringSubmatch(suf); b != nil {
