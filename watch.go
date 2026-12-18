@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -107,18 +108,42 @@ func (w Watch) current(ctx context.Context, hc *http.Client, ua string) (string,
 	return s, nil
 }
 
-// watchItems: one item per entry; entries whose current version can't be read
-// become notes.
+// watchLookups is how many JSON version sources are read at once.
+const watchLookups = 8
+
+// watchItems: one item per entry, in the entries' order; entries whose current version can't
+// be read become notes. The JSON sources are read watchLookups at a time.
 func watchItems(ctx context.Context, ws []Watch, hc *http.Client, ua string) (items []Item, notes []string) {
-	for _, w := range ws {
-		cur, err := w.current(ctx, hc, ua)
+	type result struct {
+		cur string
+		err error
+	}
+	res := make([]result, len(ws))
+	sem := make(chan struct{}, watchLookups)
+	var wg sync.WaitGroup
+	for i, w := range ws {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			cur, err := w.current(ctx, hc, ua)
+			res[i] = result{cur, err}
+		}()
+	}
+	wg.Wait()
+	for i, w := range ws {
+		cur, err := res[i].cur, res[i].err
 		if err != nil {
 			// never the URL: it may carry a token, and notes reach the report and the DMs
 			var ue *url.Error
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			notes = append(notes, "watch "+w.Name+": "+err.Error())
+			msg := err.Error()
+			if w.Web { // set on the page or the API: no internal address or resolver in the notes
+				msg = shortErr(err)
+			}
+			notes = append(notes, "watch "+w.Name+": "+msg)
 			continue
 		}
 		src := "watch"

@@ -309,7 +309,13 @@ func mergeMonitors(rules []Rule, watches []Watch, ms []Monitor) ([]Rule, []Watch
 	return rules, watches
 }
 
+// webWatchBudget is the time all the web monitors' JSON sources get in one round: monitors
+// pointing at a slow server cannot hold the round; the ones not read in time become notes.
+const webWatchBudget = 5 * time.Minute
+
 // webWatchItems: like watchItems, but a JSON version source is read through publicClient.
 func webWatchItems(ctx context.Context, ws []Watch, ua string) ([]Item, []string) {
+	ctx, cancel := context.WithTimeout(ctx, webWatchBudget)
+	defer cancel()
 	return watchItems(ctx, ws, publicClient(30*time.Second), ua)
 }

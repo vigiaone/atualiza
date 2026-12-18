@@ -3,6 +3,15 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.13.2 — 2026-12-18
+
+### Security
+- Watch entries with a JSON version source are read 8 at a time, keeping their order, and the
+  web monitors get 5 minutes in all per round: monitors pointing at a slow server no longer hold
+  the round (one at a time, 20 s each, 500 monitors could take hours).
+- The note of a web monitor whose source can't be read says why (timeout, status, not a public
+  address, no answer), never the address it resolved to; file monitors keep the full error.
+
 ## 0.13.1 — 2026-12-18
 
 ### Changed
