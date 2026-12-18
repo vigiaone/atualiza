@@ -3,6 +3,13 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.13.1 — 2026-12-18
+
+### Changed
+- The look is open/gcn/ui 0.3.0 (the Ubuntu font, served by the app; the period tabs).
+- The CSP allows the app's own fonts (`font-src 'self'`), checked by a test.
+- AGENTS.md in the family's shape: what it is, a map, numbered rules (one more for the panel), releasing and security checks.
+
 ## 0.13.0 — 2026-12-17
 
 ### Added
