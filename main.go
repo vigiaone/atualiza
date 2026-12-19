@@ -175,7 +175,7 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza report-all   (queue the last round for the central platform)\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -209,6 +209,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "db" {
 		os.Exit(dbCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "report-all" {
+		os.Exit(reportNow(os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
 		log.SetFlags(log.LstdFlags)
@@ -375,8 +378,8 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	if err := os.MkdirAll(c.dataDir, 0o750); err != nil {
 		return "", err
 	}
+	rep := Report{At: now, Version: version, Items: items, Notes: notes}
 	if !dry {
-		rep := Report{At: now, Version: version, Items: items, Notes: notes}
 		if err := store.SaveReport(rep); err != nil {
 			return "", err
 		}
@@ -496,6 +499,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	if err := writeJSON(filepath.Join(c.dataDir, "state.json"), st); err != nil { // the copy for pages before 0.5
 		log.Print("state.json: ", err)
 	}
+	store.queueRound(ctx, &rep, st) // after the state: the platform sees what the panel shows
 	push(c, "up", fmt.Sprintf("%d images, %d behind", len(items), len(ups)))
 	return summaryLine, nil
 }

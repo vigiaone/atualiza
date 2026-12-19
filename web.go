@@ -285,21 +285,8 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	fresh := st.since(st.LastReportAt)
 	v.Updated = rep.At.In(s.cfg.loc).Format("2006-01-02 15:04")
 	v.Notes = rep.Notes
-	for _, u := range group(rep.Items) {
-		u.New = fresh[u.Image+":"+u.Tag]
-		v.Behind = append(v.Behind, u)
-	}
+	v.Behind, v.NBehind, v.NNew, v.NMajor = panelUpdates(rep, st)
 	v.Total = len(rep.Items)
-	v.NBehind = len(v.Behind)
-	for _, u := range v.Behind {
-		if u.New {
-			v.NNew++
-		}
-		if u.Level == "major" {
-			v.NMajor++
-		}
-	}
-	v.Behind = collapse(v.Behind)
 	v.Counts = map[string]int{}
 	for _, it := range rep.Items {
 		v.Counts[it.Verdict.Status]++

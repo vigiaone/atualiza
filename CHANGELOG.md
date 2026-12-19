@@ -3,6 +3,18 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.14.0 — 2026-12-19
+
+### Added
+- Reporting to a central platform (vigia.one, [decision 0005](docs/decisions/0005-report-to-central.md)):
+  with `ATUALIZA_VIGIA_CENTRAL_URL` and `ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV`, the worker sends each
+  round as the report page shows it (the lines to update, where they run, the counts), each round
+  replacing the one before. `atualiza report-all` queues the last round now. A dry run sends
+  nothing; a queueing error is logged and never fails a round.
+
+### Changed
+- open/gcn/goweb 0.11 → 0.17 (its `report` package).
+
 ## 0.13.2 — 2026-12-18
 
 ### Security

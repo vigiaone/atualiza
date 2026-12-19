@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 	"io/fs"
 	"log"
 	"os"
@@ -58,7 +59,7 @@ CREATE TABLE monitors (
 func Migrations() []pgkit.Migration {
 	var m []pgkit.Migration
 	// confkit's (the last good config file, 0.12) come after atualiza-1: migrations only append
-	for _, x := range [][]pgkit.Migration{jobs.PostgresMigrations, creds.PostgresMigrations, notify.PostgresMigrations, pgSchema, confkit.PostgresMigrations} {
+	for _, x := range [][]pgkit.Migration{jobs.PostgresMigrations, creds.PostgresMigrations, notify.PostgresMigrations, pgSchema, confkit.PostgresMigrations, report.PostgresMigrations} {
 		m = append(m, x...)
 	}
 	return m
@@ -100,6 +101,9 @@ type Store struct {
 	db rdb
 	mu sync.Mutex // UpdateMonitors: one change at a time
 	*JobStore
+	rep       *report.Store // the platform's queue (vigia.go)
+	reporting bool          // queue rounds for the platform (the worker, with the settings)
+	kick      func()
 	*CredStore
 	*ChannelStore
 }
@@ -114,12 +118,12 @@ func openStore(target string, readOnly bool) (*Store, error) {
 	if isDSN(target) {
 		db, err = pgkit.Open(target, pgkit.Options{ReadOnly: readOnly}, Migrations()...)
 	} else {
-		db, err = sqlitekit.Open(target, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema, confkit.Schema)
+		db, err = sqlitekit.Open(target, readOnly, storeSchema, jobs.Schema, creds.Schema, notify.Schema, confkit.Schema, report.Schema)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: rdb{db}, JobStore: &jobs.Store{DB: db}, CredStore: &creds.Store{DB: db}, ChannelStore: &notify.Store{DB: db}}, nil
+	return &Store{db: rdb{db}, rep: &report.Store{DB: db}, JobStore: &jobs.Store{DB: db}, CredStore: &creds.Store{DB: db}, ChannelStore: &notify.Store{DB: db}}, nil
 }
 
 // IsPostgres tells which database the store is on.

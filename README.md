@@ -42,6 +42,7 @@ be longer than 1200 characters it carries the first lines and a link to that pag
 - [Adding and removing what is watched](#adding-and-removing-what-is-watched)
 - [Install](#install)
 - [API](#api)
+- [Central platform](#central-platform)
 - [Architecture](#architecture)
 - [Testing and security](#testing-and-security)
 - [Bot account](#bot-account)
@@ -324,6 +325,9 @@ set up TOTP at the first sign-in, unless `ATUALIZA_TOTP_LEVEL=off` makes it opti
 | `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and a link (with `ATUALIZA_REPORT_URL`) |
 | `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
 | `ATUALIZA_DATA` | `/data` | the database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
+| `ATUALIZA_VIGIA_CENTRAL_URL` | | a central platform (vigia.one) to send each round to: https, or http to a loopback address ([decision 0005](docs/decisions/0005-report-to-central.md)) |
+| `ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV` | | with the URL: the *name* of the variable that holds the platform's token, `VIGIA_CENTRAL_*` (the worker reads it) |
+| `ATUALIZA_INSTANCE_NAME` | host name | how the platform names this installation |
 | `ATUALIZA_DB` | `<data>/atualiza.db` | the database: a `postgres://` DSN or a SQLite file. Web monitors, what was announced, the last round, the schedule and jobs. From SQLite to PostgreSQL: `ATUALIZA_DB=postgres://... atualiza db import <atualiza.db>`, once, into an empty database, with the worker stopped |
 
 ## API
@@ -367,6 +371,21 @@ curl -sS -H "Authorization: Bearer $ATUALIZA_TOKEN" -H 'Content-Type: applicatio
 Repeated bad tokens from one address get 429; `ATUALIZA_TRUSTED_PROXIES` says whose
 `X-Forwarded-For` to believe. Errors are `{"error": "<code>", "message": "..."}`; times are
 RFC 3339 UTC.
+
+## Central platform
+
+atualiza can send each round to a central platform that shows several apps per organization
+(vigia.one; open/gcn/goweb's `report` package, [decision 0005](docs/decisions/0005-report-to-central.md)).
+It sends what the report page shows: the lines to update, with where each one runs, and the
+counts. Each round replaces the one before. The worker sends, from inside out; nothing on the
+platform reaches atualiza.
+
+```sh
+ATUALIZA_VIGIA_CENTRAL_URL=https://app.vigia.one
+ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV=VIGIA_CENTRAL_TOKEN
+VIGIA_CENTRAL_TOKEN=...            # the installation's token, from the platform; the worker only
+atualiza report-all                # once: queue the last round now (the worker sends it)
+```
 
 ## Architecture
 

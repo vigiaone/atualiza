@@ -68,8 +68,23 @@ func runWorker(args []string) int {
 	} else {
 		log.Printf("ATUALIZA_WORKER_KEY is not set: credentials and channels cannot be saved on the page")
 	}
+	rep, err := newReporter(st, os.Getenv)
+	if err != nil {
+		// the panel and the messages go on; only the platform waits for a fixed setting
+		log.Printf("vigia central: %v; not reporting", err)
+	}
 	if *once {
-		return w.tick(context.Background())
+		code := w.tick(context.Background())
+		if rep != nil {
+			if _, err := rep.SendOnce(context.Background()); err != nil {
+				log.Printf("vigia central: %v", err)
+			}
+		}
+		return code
+	}
+	if rep != nil {
+		go rep.Run(context.Background())
+		log.Printf("reporting to %s", centralSettings(os.Getenv).URL)
 	}
 	log.Printf("atualiza %s worker started", version)
 	w.runner().Run(context.Background())
