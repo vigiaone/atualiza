@@ -149,6 +149,17 @@ only sees the `docker:dind` container, which is yours.
 
 ## Install
 
+### Docker image
+
+Public: pulling needs no account. The image is
+[`registry.gutocarvalho.net/images/atualiza`](https://gitlab.gutocarvalho.net/images/atualiza/container_registry).
+Each build is tagged `X.Y.Z-BUILD` (immutable: pin this one), `X.Y.Z` and `latest`; the
+versions are in the [CHANGELOG](CHANGELOG.md).
+
+```sh
+docker pull registry.gutocarvalho.net/images/atualiza:latest
+```
+
 ### 1. The bot account
 
 A Mastodon account marked as a bot, with a token of scope `write:statuses` only: it posts and
