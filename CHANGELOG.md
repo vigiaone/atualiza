@@ -3,6 +3,21 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.15.4 — 2026-12-20
+
+### Security
+- **A GitLab address set on Settings > Sources reaches public addresses only.** The
+  Kubernetes source's archive was fetched with a client that could dial any address, so an
+  admin could point it at an internal host and port and read the connection error on the
+  Sources page. When the page names another host than `ATUALIZA_K8S_GITLAB`, the fetch now
+  goes through the same public-only dial check as web monitors (redirects still stay on the
+  same https host). The operator's `ATUALIZA_K8S_GITLAB` is trusted as before, also when the
+  page names that same host, so an internal GitLab set in the environment keeps working.
+- **A failed Kubernetes fetch shows a short message.** The Sources page, the report and the
+  API read by every signed-in user now say "could not reach the GitLab", "the GitLab answered
+  with status N", "the GitLab answered with an error" or "the GitLab address is not a public
+  address"; the whole error goes only to the worker's log.
+
 ## 0.15.3 — 2026-12-20
 
 ### Security

@@ -40,6 +40,11 @@ type config struct {
 	hostTokens map[string]string // gitlab@<host>, forgejo@<host>, saved on the page
 
 	k8sGitLab, k8sProject, k8sRef, k8sPath, k8sToken string
+	// k8sPublicOnly: the Git source's GitLab host was set on the page (Settings → Sources)
+	// and is not the environment's, so the archive is fetched through publicClient: an admin
+	// can't point the worker at an internal address. The operator's ATUALIZA_K8S_GITLAB is
+	// trusted, like everything else set in the file or the environment.
+	k8sPublicOnly bool
 
 	sshTargets, sshKey, sshKnownHosts string
 
@@ -312,10 +317,15 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		if t := c.hostTokens["gitlab@"+hostOf(c.k8sGitLab)]; t != "" {
 			token = t // saved on the page for that host
 		}
-		k := &K8sRepo{HTTP: hc, GitLab: c.k8sGitLab, Project: c.k8sProject, Ref: c.k8sRef, Path: c.k8sPath, Token: token, UA: ua}
+		k8sHTTP := hc
+		if c.k8sPublicOnly {
+			k8sHTTP = publicClient(60 * time.Second)
+		}
+		k := &K8sRepo{HTTP: k8sHTTP, GitLab: c.k8sGitLab, Project: c.k8sProject, Ref: c.k8sRef, Path: c.k8sPath, Token: token, UA: ua}
 		it, err := k.Items(ctx)
 		if err != nil {
-			notes = append(notes, "k8s: "+err.Error())
+			log.Printf("k8s: %v", err) // the whole error only here: the note is read by every signed-in user
+			notes = append(notes, "k8s: "+k8sNote(err))
 			failed++
 		}
 		items = append(items, it...)

@@ -86,19 +86,52 @@ func (k *K8sRepo) fetch(ctx context.Context) (map[string]string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gitlab archive: status %d", resp.StatusCode)
+		return nil, &k8sStatusError{resp.StatusCode}
 	}
-	return readManifests(io.LimitReader(resp.Body, 64<<20), k.Path)
+	files, err := readManifests(io.LimitReader(resp.Body, 64<<20), k.Path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errK8sArchive, err)
+	}
+	return files, nil
+}
+
+// k8sStatusError: the GitLab answered the archive request with another status than 200.
+type k8sStatusError struct{ code int }
+
+func (e *k8sStatusError) Error() string { return fmt.Sprintf("gitlab archive: status %d", e.code) }
+
+// errK8sArchive: the GitLab answered 200 with something that is not a gzip tar of manifests.
+var errK8sArchive = errors.New("gitlab archive: not a manifest archive")
+
+// errK8sRedirect: a redirect that k8sRedirect refused.
+var errK8sRedirect = errors.New("gitlab archive: redirect refused")
+
+// k8sNote is what a failed fetch shows on the Sources page, in the report and in the API
+// (any signed-in user reads them): short and generic, so the worker can't be used to tell a
+// closed port from a plain-HTTP or an untrusted TLS service. The whole error goes to the log.
+func k8sNote(err error) string {
+	var st *k8sStatusError
+	switch {
+	case strings.Contains(err.Error(), "not a public address"):
+		return "the GitLab address is not a public address"
+	case errors.As(err, &st):
+		return fmt.Sprintf("the GitLab answered with status %d", st.code)
+	case errors.Is(err, errK8sRedirect):
+		return "the GitLab redirected to another address (refused)"
+	case errors.Is(err, errK8sArchive):
+		return "the GitLab answered with an error"
+	}
+	return "could not reach the GitLab"
 }
 
 // k8sRedirect: the GitLab archive request follows a redirect only over https to the exact
 // host (and port) it started at, so the token is never sent in the clear or to another host.
 func k8sRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
-		return errors.New("gitlab archive: too many redirects")
+		return fmt.Errorf("%w: too many redirects", errK8sRedirect)
 	}
 	if req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
-		return fmt.Errorf("gitlab archive: redirect to %s://%s refused", req.URL.Scheme, req.URL.Host)
+		return fmt.Errorf("%w: to %s://%s", errK8sRedirect, req.URL.Scheme, req.URL.Host)
 	}
 	return nil
 }

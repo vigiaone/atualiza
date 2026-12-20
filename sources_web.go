@@ -75,6 +75,8 @@ func withPageSources(c *config, st *Store) *config {
 			// the environment's token belongs to the environment's GitLab: never send it to
 			// a host set on the page (that one uses its own gitlab@<host> credential)
 			cp.k8sToken = ""
+			// nor trust it: an address set on the page reaches public addresses only
+			cp.k8sPublicOnly = true
 		}
 		cp.k8sGitLab, cp.k8sProject, cp.k8sRef, cp.k8sPath = gitlab, g.Project, g.Ref, g.Path
 	} else {
