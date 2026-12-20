@@ -540,3 +540,61 @@ func round(t *testing.T, ctx context.Context, c *config, dry, report bool) error
 	_, err = run(ctx, c, st, roundOpts{dry: dry, forceReport: report, autoReport: true})
 	return err
 }
+
+// The k8s source's token never reaches a plaintext hop: Go keeps Authorization on a redirect
+// to the same host name whatever the scheme or port, so https://host -> http://host would
+// send it in the clear. fetch refuses the hop before it is made.
+func TestK8sTokenNotSentOnRedirectDowngrade(t *testing.T) {
+	var mu sync.Mutex
+	var got string
+	hit := false
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hit, got = true, r.Header.Get("Authorization")
+		mu.Unlock()
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer plain.Close()
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/x", http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	hc := tlsSrv.Client()
+	hc.Timeout = 5 * time.Second
+	k := &K8sRepo{HTTP: hc, GitLab: tlsSrv.URL, Project: "g/p", Ref: "main", Path: "apps", Token: "SECRET", UA: "t"}
+	if _, err := k.fetch(context.Background()); err == nil {
+		t.Fatal("fetch followed a redirect to plain http")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hit || got != "" {
+		t.Fatalf("plaintext hop reached (Authorization %q)", got)
+	}
+}
+
+func TestK8sRedirectPolicy(t *testing.T) {
+	start, _ := http.NewRequest(http.MethodGet, "https://gitlab.example.org/api/v4/x", nil)
+	for _, c := range []struct {
+		to string
+		ok bool
+	}{
+		{"https://gitlab.example.org/other", true},
+		{"http://gitlab.example.org/other", false},
+		{"https://gitlab.example.org:8443/other", false},
+		{"https://evil.gitlab.example.org/other", false},
+		{"https://elsewhere.example.org/other", false},
+	} {
+		next, _ := http.NewRequest(http.MethodGet, c.to, nil)
+		if err := k8sRedirect(next, []*http.Request{start}); (err == nil) != c.ok {
+			t.Errorf("%s: allowed=%v, want %v", c.to, err == nil, c.ok)
+		}
+	}
+	via := make([]*http.Request, 10)
+	for i := range via {
+		via[i] = start
+	}
+	next, _ := http.NewRequest(http.MethodGet, "https://gitlab.example.org/again", nil)
+	if k8sRedirect(next, via) == nil {
+		t.Error("an endless redirect loop is followed")
+	}
+}

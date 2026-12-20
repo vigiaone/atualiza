@@ -3,6 +3,19 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.15.2 — 2026-12-20
+
+### Fixed
+- **The Kubernetes source's GitLab token could go out in the clear.** Go keeps the
+  `Authorization` header on a redirect to the same host name whatever the scheme or port, so a
+  redirect from `https://` to `http://` on the GitLab host sent the token unencrypted. The
+  archive download now follows a redirect only over https to the exact host and port it
+  started at, and refuses any other hop.
+- `contrib/initdb/01-init.sh` no longer pastes `ATUALIZA_DB_PASSWORD` into the SQL: it goes in
+  as a psql variable, so a quote in it can't break or change the statement run as superuser.
+  `.env.example` says the password must be URL-safe (`openssl rand -hex 24`), since it goes into
+  a database URL.
+
 ## 0.15.1 — 2026-12-20
 
 ### Changed

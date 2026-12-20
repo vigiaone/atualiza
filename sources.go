@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,10 +74,13 @@ func (k *K8sRepo) fetch(ctx context.Context) (map[string]string, error) {
 	}
 	req.Header.Set("User-Agent", k.UA)
 	if k.Token != "" {
-		// Authorization (not PRIVATE-TOKEN): Go drops it if a redirect leaves the host
+		// Go keeps Authorization on a redirect to the same host name, even to http:// or
+		// another port; k8sRedirect (below) refuses those hops so the token never follows.
 		req.Header.Set("Authorization", "Bearer "+k.Token)
 	}
-	resp, err := k.HTTP.Do(req)
+	hc := *k.HTTP // a copy: the round's client also serves upstreams that redirect elsewhere
+	hc.CheckRedirect = k8sRedirect
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +89,18 @@ func (k *K8sRepo) fetch(ctx context.Context) (map[string]string, error) {
 		return nil, fmt.Errorf("gitlab archive: status %d", resp.StatusCode)
 	}
 	return readManifests(io.LimitReader(resp.Body, 64<<20), k.Path)
+}
+
+// k8sRedirect: the GitLab archive request follows a redirect only over https to the exact
+// host (and port) it started at, so the token is never sent in the clear or to another host.
+func k8sRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("gitlab archive: too many redirects")
+	}
+	if req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
+		return fmt.Errorf("gitlab archive: redirect to %s://%s refused", req.URL.Scheme, req.URL.Host)
+	}
+	return nil
 }
 
 // readManifests: "<app>/<file>.yaml" -> content, from a GitLab archive whose entries
