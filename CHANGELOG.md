@@ -17,6 +17,14 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
   API read by every signed-in user now say "could not reach the GitLab", "the GitLab answered
   with status N", "the GitLab answered with an error" or "the GitLab address is not a public
   address"; the whole error goes only to the worker's log.
+- **goweb 0.26.0: notification webhooks no longer follow a redirect to another host; a
+  demoted local account's API tokens end.** A Mattermost, Slack, ntfy or other HTTP channel
+  that answers with a redirect to another host, or from https to http, now fails the delivery
+  at once instead of sending the message there. Demoting a local account, on `/admin/users`
+  or with `atualiza user level`, revokes the tokens it made on the API page, and a token stops
+  working while its account is below the level it had when it made the token. Tokens made
+  before this version don't record that level: a demotion done before the upgrade leaves
+  them working until they expire (`atualiza token revoke <id>`, or make them again).
 
 ## 0.15.3 — 2026-12-20
 

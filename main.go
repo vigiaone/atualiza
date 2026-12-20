@@ -175,8 +175,8 @@ type Report struct {
 }
 
 // userCLI manages the page's local accounts (ATUALIZA_AUTH=local): atualiza user add ana
-// editor. Deleting or disabling an account also revokes the API tokens it made on the web,
-// and a new account under an old name starts with none (goweb 0015).
+// editor. Deleting, disabling or demoting an account also revokes the API tokens it made on
+// the web, and a new account under an old name starts with none (goweb 0015).
 func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data"))
 	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
