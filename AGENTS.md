@@ -40,6 +40,7 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
 | `vigia.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all` |
 | `internal/relnotes` | copy of open/gcn/relnotes (its `sync.sh`, never by hand): `/release-notes` |
 | `examples/` | `atualiza.yaml`, `rules`, `watch`, `targets` templates |
+| `docker-compose.yml`, `.env.example`, `contrib/initdb/` | the README's install: web, worker and PostgreSQL from one `.env`, each container given only its own variables (the page gets none of the worker's secrets); the database and role made on first boot. A new variable goes in `.env.example` and in its service's `environment` |
 | `testdata/` | goldens: the bot's posts, upstream answers |
 | `docs/decisions/` | decisions that are expensive to change |
 

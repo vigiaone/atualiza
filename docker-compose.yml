@@ -1,0 +1,129 @@
+# atualiza with everything it needs on one host: the page (web), the worker that runs the rounds,
+# and PostgreSQL. Step by step: README > Install.
+#
+#   cp .env.example .env                              # every setting, read by this file only
+#   mkdir -p config && cp examples/atualiza.yaml config/   # what to watch (edit it)
+#   docker compose up -d
+#
+# One .env, but each container gets only its own variables: the worker holds the secrets
+# (worker key, bot and upstream tokens), the page holds none of them. Put the page behind your
+# HTTPS reverse proxy (127.0.0.1:${ATUALIZA_PORT}; the sign-in cookie needs HTTPS).
+# PostgreSQL creates the role and the database on first boot only (an empty ./data/postgres).
+x-image: &image ${ATUALIZA_IMAGE:-registry.gutocarvalho.net/images/atualiza:latest}
+
+services:
+  web:
+    image: *image
+    # build: .              # to build from this checkout instead of pulling the image
+    command: ["serve"]
+    restart: unless-stopped
+    environment:
+      ATUALIZA_DB: postgres://atualiza:${ATUALIZA_DB_PASSWORD:?set ATUALIZA_DB_PASSWORD in .env}@postgres:5432/atualiza?sslmode=disable
+      ATUALIZA_AUDIT_DIR: /audit   # access.jsonl, tokens.json (API tokens), users.json (local accounts)
+      ATUALIZA_BASE_URL: ${ATUALIZA_BASE_URL:?set ATUALIZA_BASE_URL in .env}
+      ATUALIZA_SECRET: ${ATUALIZA_SECRET:?set ATUALIZA_SECRET in .env}
+      ATUALIZA_AUTH: ${ATUALIZA_AUTH:-mastodon}
+      ATUALIZA_ROLES: ${ATUALIZA_ROLES:-}
+      ATUALIZA_INSTANCE: ${ATUALIZA_INSTANCE:-}
+      ATUALIZA_CLIENT_ID: ${ATUALIZA_CLIENT_ID:-}
+      ATUALIZA_CLIENT_SECRET: ${ATUALIZA_CLIENT_SECRET:-}
+      ATUALIZA_OIDC_ISSUER: ${ATUALIZA_OIDC_ISSUER:-}
+      ATUALIZA_OIDC_SCOPES: ${ATUALIZA_OIDC_SCOPES:-}
+      ATUALIZA_OIDC_ROLES_CLAIM: ${ATUALIZA_OIDC_ROLES_CLAIM:-}
+      ATUALIZA_AUTH_KEY: ${ATUALIZA_AUTH_KEY:-}
+      ATUALIZA_TOTP_LEVEL: ${ATUALIZA_TOTP_LEVEL:-}
+      ATUALIZA_TRUSTED_PROXIES: ${ATUALIZA_TRUSTED_PROXIES:-}
+      ATUALIZA_SESSION_TTL: ${ATUALIZA_SESSION_TTL:-}
+      ATUALIZA_SITE: ${ATUALIZA_SITE:-}
+      ATUALIZA_SITE_URL: ${ATUALIZA_SITE_URL:-}
+      ATUALIZA_FAMILY: ${ATUALIZA_FAMILY:-}
+      ATUALIZA_LANG: ${ATUALIZA_LANG:-en}
+      ATUALIZA_TIMEZONE: ${ATUALIZA_TIMEZONE:-UTC}
+    volumes:
+      - ./data/web:/audit
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:${ATUALIZA_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/atualiza", "serve", "-healthcheck"]   # distroless: no shell
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      data: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  worker:
+    image: *image
+    command: ["worker"]
+    restart: unless-stopped
+    stop_grace_period: 600s   # lets a round in progress finish
+    environment:
+      ATUALIZA_DB: postgres://atualiza:${ATUALIZA_DB_PASSWORD}@postgres:5432/atualiza?sslmode=disable
+      ATUALIZA_DATA: /data      # upstream.json (the tag cache) and copies of the last round
+      ATUALIZA_WORKER_KEY: ${ATUALIZA_WORKER_KEY:?set ATUALIZA_WORKER_KEY in .env}
+      ATUALIZA_SOURCES: ${ATUALIZA_SOURCES:-watch}
+      ATUALIZA_CONFIG: ${ATUALIZA_CONFIG:-/config/atualiza.yaml}
+      ATUALIZA_SSH_KEY: ${ATUALIZA_SSH_KEY:-}
+      ATUALIZA_SSH_KNOWN_HOSTS: ${ATUALIZA_SSH_KNOWN_HOSTS:-}
+      ATUALIZA_K8S_GITLAB: ${ATUALIZA_K8S_GITLAB:-}
+      ATUALIZA_K8S_PROJECT: ${ATUALIZA_K8S_PROJECT:-}
+      ATUALIZA_K8S_REF: ${ATUALIZA_K8S_REF:-}
+      ATUALIZA_K8S_PATH: ${ATUALIZA_K8S_PATH:-}
+      ATUALIZA_K8S_TOKEN: ${ATUALIZA_K8S_TOKEN:-}
+      ATUALIZA_GITHUB_TOKEN: ${ATUALIZA_GITHUB_TOKEN:-}
+      ATUALIZA_MASTODON_URL: ${ATUALIZA_MASTODON_URL:-}
+      ATUALIZA_MASTODON_TOKEN: ${ATUALIZA_MASTODON_TOKEN:-}
+      ATUALIZA_NOTIFY_TO: ${ATUALIZA_NOTIFY_TO:-}
+      ATUALIZA_REPORT_URL: ${ATUALIZA_BASE_URL}
+      ATUALIZA_REPORT: ${ATUALIZA_REPORT:-}
+      ATUALIZA_INFRA: ${ATUALIZA_INFRA:-}
+      ATUALIZA_UPSTREAM_TTL: ${ATUALIZA_UPSTREAM_TTL:-}
+      ATUALIZA_MAX_CHARS: ${ATUALIZA_MAX_CHARS:-}
+      ATUALIZA_PUSH_URL: ${ATUALIZA_PUSH_URL:-}
+      # the central platform (README > Central platform): off while the URL is empty. The token's
+      # variable name is set only with a URL: a name without a URL is refused at start.
+      ATUALIZA_VIGIA_CENTRAL_URL: ${ATUALIZA_VIGIA_CENTRAL_URL:-}
+      ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV: ${ATUALIZA_VIGIA_CENTRAL_URL:+VIGIA_CENTRAL_TOKEN}
+      VIGIA_CENTRAL_TOKEN: ${VIGIA_CENTRAL_TOKEN:-}
+      ATUALIZA_INSTANCE_NAME: ${ATUALIZA_INSTANCE_NAME:-}
+      ATUALIZA_LANG: ${ATUALIZA_LANG:-en}
+      ATUALIZA_TIMEZONE: ${ATUALIZA_TIMEZONE:-UTC}
+    volumes:
+      - ./data/worker:/data
+      - ./config:/config:ro   # a directory, so a file replaced with mv is seen
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    depends_on:
+      data: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+
+  # gives the data directories to the user the image runs as (nonroot, 65532), once per start
+  data:
+    image: busybox:1.37
+    command: ["chown", "65532:65532", "/web", "/worker"]
+    volumes:
+      - ./data/web:/web
+      - ./data/worker:/worker
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      ATUALIZA_DB_PASSWORD: ${ATUALIZA_DB_PASSWORD}   # read by contrib/initdb
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./contrib/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d atualiza"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

@@ -24,8 +24,8 @@ info:
     JSON objects that carry `version`; lists under their own name with `total`, `limit` and
     `offset`; times in RFC 3339 UTC or `null`; errors as `{"error", "message", "fields"}`.
   license:
-    name: MIT
-    identifier: MIT
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
 servers:
   - url: /
 security:
