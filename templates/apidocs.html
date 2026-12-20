@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="{{.Lang}}" data-family="{{.Family}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>atualiza · API</title>
+<link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
+<link rel="stylesheet" href="/assets/atualiza.css?v={{.Version}}">
+</head>
+<body>
+<div class="wrap">
+{{template "top" .}}
+{{template "apidocs" .APIPage}}
+{{template "foot" .}}
+</div>
+</body>
+</html>

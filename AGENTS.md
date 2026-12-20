@@ -36,6 +36,7 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
 | `web.go`, `web_monitors.go`, `settings*.go`, `webtexts.go`, `templates/`, `assets/` | the panel: pages, settings, every page text in pt and en |
 | `auth.go` | sign-in from goweb `auth` (Mastodon roles by default) |
 | `api.go`, `api_write.go`, `openapi.yaml` | the API: reads, writes (`monitors:write`, `runs:write`), its contract |
+| `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs` (`handleAPIDocs` in `web.go`), people's own read tokens (goweb 0014) |
 | `vigia.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all` |
 | `internal/relnotes` | copy of open/gcn/relnotes (its `sync.sh`, never by hand): `/release-notes` |
 | `examples/` | `atualiza.yaml`, `rules`, `watch`, `targets` templates |

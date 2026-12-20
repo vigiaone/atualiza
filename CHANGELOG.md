@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+## 0.15.0 — 2026-12-20
+
+### Added
+- **API in the menu.** The page documents every route (how to call, the scope each needs,
+  scopes and errors, examples you copy, parameters), the same page as the other apps of the
+  family, for everyone. Signed in, you make your own read token there (1, 7 or 30 days, shown
+  once), see when each was last used and revoke it. Write scopes stay on the command line.
+
 ## 0.14.0 — 2026-12-19
 
 ### Added

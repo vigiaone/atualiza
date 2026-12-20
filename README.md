@@ -365,7 +365,11 @@ Every route needs a token or a signed-in session: the report says what runs wher
 a Bearer token holding the route's scope; a browser session never writes. What the config file
 sets is read-only: a monitor with one of its project names or image patterns answers 409
 `managed_by_file`. A JSON version address may carry a token: only a token holding
-`monitors:write` (or an editor on the page) sees it whole. Tokens live in `tokens.json` next to
+`monitors:write` (or an editor on the page) sees it whole.
+
+Signed in, **API** in the menu (`/api-docs`) documents every route for everyone and makes your
+own read token (1, 7 or 30 days, shown once; listed and revoked there; goweb decision 0014).
+For a write scope or a longer lifetime, the command line. Tokens live in `tokens.json` next to
 the local accounts (`ATUALIZA_AUDIT_DIR`):
 
 ```sh

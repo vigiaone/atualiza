@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -113,7 +115,10 @@ func newServer(cfg webConfig) (*server, error) {
 		"clock": func(t time.Time, loc *time.Location) string { return t.In(loc).Format("2006-01-02 15:04") },
 		"list":  func(v ...string) []string { return v },
 		"has":   func(list []string, v string) bool { return slices.Contains(list, v) },
-	}).ParseFS(templatesFS, "templates/*.html")
+	}).Funcs(apidocs.Funcs).ParseFS(templatesFS, "templates/*.html")
+	if err == nil {
+		t, err = t.Parse(apidocs.Template) // the API page (goweb apidocs)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +177,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
+	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
+	mux.Handle("POST /api-docs", s.auth.CSRF(http.HandlerFunc(s.handleAPIDocs)))
+	apidocs.Register(mux)
 	return securityHeaders(mux)
 }
 
@@ -313,6 +321,42 @@ func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
 		v.CSRF = s.auth.CSRFInput(w, r)
 	}
 	s.renderPage(w, http.StatusOK, "notes.html", v)
+}
+
+// handleAPIDocs is the API page (goweb apidocs, its decision 0014): the documentation for
+// everyone and, signed in at viewer or more, the person's own read tokens. Write scopes stay
+// on the command line (atualiza token add ... --scope monitors:write).
+func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
+	v := apiView{pageView: s.view(w, r)}
+	v.Nav = "api"
+	if u, ok := s.auth.User(r); ok {
+		v.Account, v.At, v.Local, v.Admin = u.Name, u.Provider == "mastodon", u.Provider == "local", u.Level >= auth.Admin
+		v.CSRF = s.auth.CSRFInput(w, r)
+	}
+	T, base := v.T, cmp.Or(s.cfg.auth.BaseURL, s.cfg.baseURL)
+	o := apidocs.Options{App: "atualiza", Kicker: s.cfg.site + " · atualiza", BaseURL: base, Lang: v.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
+		Scopes: apiScopes(T),
+		Examples: []apidocs.Example{
+			{Title: T["api_ex_updates"], Code: "TOKEN=atualiza_…   # " + T["api_from_vault"] + "\nAPI=" + base + "/api/v1\ncurl -s -H \"Authorization: Bearer $TOKEN\" $API/updates"},
+			{Title: T["api_ex_items"], Code: "curl -s -H \"Authorization: Bearer $TOKEN\" $API/items"}}}
+	page, err := apidocs.New(w, r, s.auth, &auth.WebTokens{Tokens: s.tokens}, openapiDoc, o)
+	if err != nil {
+		log.Printf("api docs: %v", err)
+		s.renderError(w, r, http.StatusInternalServerError, "")
+		return
+	}
+	v.APIPage = &page
+	s.renderPage(w, http.StatusOK, "apidocs.html", v)
+}
+
+// apiScopes are the API's scopes in words: read from the page, the writes on the command line.
+func apiScopes(T map[string]string) []apidocs.Def {
+	return []apidocs.Def{{Name: "read", What: T["api_scope_read"]}, {Name: scopeMonitors, What: T["api_scope_monitors"]}, {Name: scopeRuns, What: T["api_scope_runs"]}}
+}
+
+type apiView struct {
+	pageView
+	APIPage *apidocs.Page
 }
 
 type notesView struct {
