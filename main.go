@@ -169,6 +169,21 @@ type Report struct {
 	Notes   []string  `json:"notes,omitempty"`
 }
 
+// userCLI manages the page's local accounts (ATUALIZA_AUTH=local): atualiza user add ana
+// editor. Deleting or disabling an account also revokes the API tokens it made on the web,
+// and a new account under an old name starts with none (goweb 0015).
+func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
+	dir := env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data"))
+	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
+	if err != nil {
+		return err
+	}
+	if l.Tokens, err = apiTokens(dir); err != nil {
+		return err
+	}
+	return l.CLI().Run(args, stdin, stdout)
+}
+
 func main() {
 	dry := flag.Bool("dry-run", false, "print the messages instead of sending them; keep the state as it is")
 	forceSummary := flag.Bool("report", false, "send the report now, whatever the time")
@@ -180,12 +195,7 @@ func main() {
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
 	if len(os.Args) > 1 && os.Args[1] == "user" {
-		// local accounts of the page (ATUALIZA_AUTH=local): atualiza user add ana editor
-		l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")))
-		if err == nil {
-			err = auth.RunCLI(l.Store, os.Args[2:], os.Stdin, os.Stdout)
-		}
-		if err != nil {
+		if err := userCLI(os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

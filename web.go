@@ -156,6 +156,11 @@ func newServer(cfg webConfig) (*server, error) {
 	if s.tokens, err = apiTokens(s.cfg.auditDir); err != nil {
 		return nil, err
 	}
+	// the accounts page revokes the API tokens a local account made when it is disabled or
+	// deleted, and a new account under an old name starts with none (goweb 0015)
+	if l, ok := s.auth.Local(); ok {
+		l.Tokens = s.tokens
+	}
 	return s, nil
 }
 

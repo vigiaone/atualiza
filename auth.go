@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
@@ -28,6 +29,10 @@ func (s *server) newAuth() (*auth.Auth, error) {
 			SessionTTL: s.cfg.sessionTTL,
 			Roles:      roles,
 			Provider:   &auth.Mastodon{Instance: s.cfg.instance, ClientID: s.cfg.clientID, ClientSecret: s.cfg.clientSecret},
+		}
+		// sign-out is kept across restarts, as FromEnv does (goweb 0015)
+		if s.cfg.auditDir != "" {
+			ac.SessionsFile = filepath.Join(s.cfg.auditDir, "sessions.json")
 		}
 	}
 	ac.App = "atualiza"

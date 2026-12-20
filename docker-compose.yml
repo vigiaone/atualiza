@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
     environment:
       ATUALIZA_DB: postgres://atualiza:${ATUALIZA_DB_PASSWORD:?set ATUALIZA_DB_PASSWORD in .env}@postgres:5432/atualiza?sslmode=disable
-      ATUALIZA_AUDIT_DIR: /audit   # access.jsonl, tokens.json (API tokens), users.json (local accounts)
+      ATUALIZA_AUDIT_DIR: /audit   # access.jsonl, tokens.json (API tokens), users.json (local accounts), sessions.json
       ATUALIZA_BASE_URL: ${ATUALIZA_BASE_URL:?set ATUALIZA_BASE_URL in .env}
       ATUALIZA_SECRET: ${ATUALIZA_SECRET:?set ATUALIZA_SECRET in .env}
       ATUALIZA_AUTH: ${ATUALIZA_AUTH:-mastodon}

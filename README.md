@@ -302,7 +302,8 @@ The page (`atualiza serve`):
 | `ATUALIZA_TRUSTED_PROXIES` | | whose `X-Forwarded-For` to believe (sign-in limits, API's bad-token limit) |
 | `ATUALIZA_SESSION_TTL` | `4h` | |
 | `ATUALIZA_LISTEN` | `:8080` | |
-| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` (who signed in, who changed what), `tokens.json` (API tokens) and `users.json` (local accounts) go |
+| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` (who signed in, who changed what), `tokens.json` (API tokens), `users.json` (local accounts) and `sessions.json` (sessions ended by sign-out) go |
+| `ATUALIZA_SESSIONS_FILE` | `<audit dir>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart |
 | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
 | `ATUALIZA_SITE`, `ATUALIZA_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
 | `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file: imported into the database once, then no longer used |
