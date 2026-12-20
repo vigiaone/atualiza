@@ -3,6 +3,9 @@
 Notes for coding agents (and people) changing atualiza. The README says what it does and how to
 install it; this file says how to change it without breaking what the README promises.
 
+Before a merge request, run `scripts/pre-pr.sh` (the pipeline's gates, locally, in Docker) and follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What it is
 
 A Go app with two processes from one image: the **worker** (goweb `jobs`) runs a round every
@@ -114,4 +117,4 @@ entry in `CHANGELOG.md` (`TestChangelogHasVersion`). Docs, CI or tests alone nee
 CI runs the shared security stage from `open/gcn/ci-templates` (betterleaks, govulncheck and
 trivy block; gosec, semgrep, yamllint, shellcheck and poutine inform), then vet, gofmt and the
 tests. For a gosec false positive use a narrow `#nosec G### -- reason`. Locally:
-`~/storage/bin/sec-check .` runs the same gates.
+`scripts/pre-pr.sh` runs the same gates locally, in Docker.

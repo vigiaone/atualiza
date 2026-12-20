@@ -644,6 +644,8 @@ its Mastodon token only posts, and the Kubernetes source needs no cluster creden
 is distroless, runs as a non-root user (65532) with a read-only filesystem, and the page holds
 none of the worker's secrets.
 
+Please report vulnerabilities to contato@gutocarvalho.net, not in a public issue.
+
 ## Development
 
 ```sh
@@ -658,6 +660,9 @@ GOWEB_TEST_BACKEND=postgres GOWEB_TEST_POSTGRES='postgres://postgres@127.0.0.1:5
 commands, a map of the code and the rules a change must keep (the version comparison, the
 read-only probe, a version announced once, secrets sealed for the worker, the API contract), with
 the tests that guard each one.
+
+Before opening a merge request, run `scripts/pre-pr.sh`: it runs every check of the pipeline
+locally, with only Docker and git. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## Versions
 
