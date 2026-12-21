@@ -4,15 +4,20 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -175,19 +180,54 @@ type Report struct {
 	Notes   []string  `json:"notes,omitempty"`
 }
 
-// userCLI manages the page's local accounts (ATUALIZA_AUTH=local): atualiza user add ana
-// editor. Deleting, disabling or demoting an account also revokes the API tokens it made on
-// the web, and a new account under an old name starts with none (goweb 0015).
+// userCLI manages the panel's local accounts (ATUALIZA_AUTH=local, or a local provider in
+// ATUALIZA_AUTH_CONFIG): atualiza user add ana editor. It reads the panel's own sign-in config
+// (authConfig), so it manages the accounts the panel signs in with (the provider's id,
+// users_file and totp_level); run it with the panel's environment. Deleting, disabling or
+// demoting an account also revokes the API tokens it made on the web, and a new account under
+// an old name starts with none (goweb 0015).
 func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data"))
-	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
-	if err != nil {
+	// Managing accounts uses neither the public address nor the cookie secret: the CLI does
+	// not need them set (a random secret never equals ATUALIZA_AUTH_KEY).
+	filler := make([]byte, 32)
+	if _, err := rand.Read(filler); err != nil {
 		return err
+	}
+	getenv := func(k string) string {
+		v := os.Getenv(k)
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+		switch k {
+		case "ATUALIZA_BASE_URL":
+			return "https://cli.invalid"
+		case "ATUALIZA_SECRET":
+			return hex.EncodeToString(filler)
+		}
+		return v
+	}
+	ac, err := authConfig(getenv, dir)
+	if err != nil {
+		return fmt.Errorf("the panel's sign-in settings: %w", err)
+	}
+	l, ok := localProvider(ac)
+	if !ok {
+		return errors.New("no local provider in the panel's sign-in (ATUALIZA_AUTH=local, or a local provider in ATUALIZA_AUTH_CONFIG): accounts are managed at the provider")
 	}
 	if l.Tokens, err = apiTokens(dir); err != nil {
 		return err
 	}
 	return l.CLI().Run(args, stdin, stdout)
+}
+
+// commands are the optional parts' subcommands, registered from their own file's init
+// (report.go's report-all): the usage line after "atualiza ", and what runs it (exit code).
+var commands = map[string]command{}
+
+type command struct {
+	usage string
+	run   func(args []string, out, errw io.Writer) int
 }
 
 func main() {
@@ -196,7 +236,11 @@ func main() {
 	table := flag.Bool("table", false, "print every image (not only the ones behind)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n       atualiza report-all   (queue the last round for the central platform)\n       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "usage: atualiza [-dry-run] [-report] [-table]\n       atualiza serve\n       atualiza worker [-once]\n")
+		for _, name := range slices.Sorted(maps.Keys(commands)) {
+			fmt.Fprintf(os.Stderr, "       atualiza %s\n", commands[name].usage)
+		}
+		fmt.Fprintf(os.Stderr, "       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -226,8 +270,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "db" {
 		os.Exit(dbCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
-	if len(os.Args) > 1 && os.Args[1] == "report-all" {
-		os.Exit(reportNow(os.Stdout, os.Stderr))
+	if len(os.Args) > 1 {
+		if cmd, ok := commands[os.Args[1]]; ok {
+			os.Exit(cmd.run(os.Args[2:], os.Stdout, os.Stderr))
+		}
 	}
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
 		log.SetFlags(log.LstdFlags)
@@ -550,7 +596,9 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	if err := writeJSON(filepath.Join(c.dataDir, "state.json"), st); err != nil { // the copy for pages before 0.5
 		log.Print("state.json: ", err)
 	}
-	store.queueRound(ctx, &rep, st) // after the state: the platform sees what the panel shows
+	for _, f := range store.afterRound { // after the state: the platform sees what the panel shows
+		f(ctx, &rep, st)
+	}
 	push(c, "up", fmt.Sprintf("%d images, %d behind", len(items), len(ups)))
 	return summaryLine, nil
 }

@@ -1,5 +1,19 @@
 package main
 
+// Reporting to a central platform (vigia.one; goweb/report, decision 0005 and its 2026-12-21
+// note): after each real round the worker queues the round as the panel shows it
+// (report.AtualizaRound, one key, each round replacing the one before) and sends it. Settings
+// by environment, as every other setting: ATUALIZA_VIGIA_CENTRAL_URL and
+// ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV (the name of the variable with the token, VIGIA_CENTRAL_*).
+// Queueing never blocks a round: an error is logged.
+//
+// Everything about it is in this file. It plugs in through init below (its queue table, its
+// start in the worker, `atualiza report-all`); nothing else calls it. An installation that will
+// never report removes it: delete this file and report_test.go, and the ATUALIZA_VIGIA_CENTRAL_*
+// lines in .env.example and the worker's environment in docker-compose.yml. An existing
+// PostgreSQL database keeps the goweb-report migration as applied, harmless (pgkit applies by
+// name and ignores names it no longer lists).
+
 import (
 	"context"
 	"encoding/json"
@@ -14,11 +28,38 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
-// Reporting to a central platform (vigia.one; goweb/report, decision 0005): after each round
-// the worker queues the round as the panel shows it (report.AtualizaRound, one key, each round
-// replacing the one before) and sends it. Settings by environment, as every other setting:
-// ATUALIZA_VIGIA_CENTRAL_URL and ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV (the name of the variable
-// with the token, VIGIA_CENTRAL_*). Queueing never blocks a round: an error is logged.
+func init() {
+	// the queue table, after the store's own migrations (they only append, decision 0006)
+	optionalSQLite = append(optionalSQLite, report.Schema)
+	optionalPG = append(optionalPG, report.PostgresMigrations...)
+	workerStarts = append(workerStarts, startReporting)
+	commands["report-all"] = command{usage: "report-all   (queue the last round for the central platform)",
+		run: func(_ []string, out, errw io.Writer) int { return reportNow(out, errw) }}
+}
+
+// startReporting is the worker's: with the settings, the rounds are queued and sent (by
+// `worker -once` after its tick). A bad setting stops only the reporting: the panel and the
+// messages go on; the platform waits for a fixed setting.
+func startReporting(ctx context.Context, w *worker, once bool) func(context.Context) {
+	rep, err := newReporter(w.st, os.Getenv)
+	if err != nil {
+		log.Printf("vigia central: %v; not reporting", err)
+		return nil
+	}
+	if rep == nil {
+		return nil
+	}
+	if once {
+		return func(ctx context.Context) {
+			if _, err := rep.SendOnce(ctx); err != nil {
+				log.Printf("vigia central: %v", err)
+			}
+		}
+	}
+	go rep.Run(ctx)
+	log.Printf("reporting to %s", rep.URL)
+	return nil
+}
 
 // centralSettings reads the two variables (zero: reporting off).
 func centralSettings(getenv func(string) string) report.Settings {
@@ -27,24 +68,6 @@ func centralSettings(getenv func(string) string) report.Settings {
 }
 
 const centralWhere = "ATUALIZA_VIGIA_CENTRAL"
-
-// panelUpdates is the panel's "to update" table: the actionable images grouped, marked new
-// when announced since the last report, siblings folded; with the counts of the tiles (before
-// folding). The page and the platform both use it.
-func panelUpdates(rep *Report, st *State) (ups []Update, behind, fresh, major int) {
-	since := st.since(st.LastReportAt)
-	for _, u := range group(rep.Items) {
-		u.New = since[u.Image+":"+u.Tag]
-		if u.New {
-			fresh++
-		}
-		if u.Level == "major" {
-			major++
-		}
-		ups = append(ups, u)
-	}
-	return collapse(ups), len(ups), fresh, major
-}
 
 // The platform's limits (vigia-one checks them again): over them, lines are cut, not refused.
 const (
@@ -108,27 +131,28 @@ func cut(s string, n int) string {
 	return s[:n]
 }
 
-// queueRound puts the round in the platform's queue, when reporting is on. Never fails the
-// round: the messages already went out and the state is saved.
-func (s *Store) queueRound(ctx context.Context, rep *Report, st *State) {
-	if !s.reporting {
-		return
-	}
-	data, err := json.Marshal(centralRound(rep, st))
+// queueRound puts the round in the platform's queue. Never fails the round: the messages
+// already went out and the state is saved.
+func queueRound(ctx context.Context, st *Store, q *report.Store, kick func(), rep *Report, state *State) {
+	data, err := json.Marshal(centralRound(rep, state))
 	if err == nil {
-		err = s.rep.Enqueue(ctx, s.db.DB, report.Item{Kind: report.KindAtualizaRound, Key: report.AtualizaRoundKey, At: rep.At, Data: data})
+		err = q.Enqueue(ctx, st.db.DB, roundItem(rep, data))
 	}
 	if err != nil {
 		log.Printf("vigia central: round not queued: %v", err)
 		return
 	}
-	if s.kick != nil {
-		s.kick()
+	if kick != nil {
+		kick()
 	}
 }
 
-// newReporter is the worker's sender, nil when reporting is off. The token is read here, the
-// only place that uses it.
+func roundItem(rep *Report, data []byte) report.Item {
+	return report.Item{Kind: report.KindAtualizaRound, Key: report.AtualizaRoundKey, At: rep.At, Data: data}
+}
+
+// newReporter is the worker's sender, nil when reporting is off; it hooks the queueing of each
+// round on the store. The token is read here, the only place that uses it.
 func newReporter(st *Store, getenv func(string) string) (*report.Reporter, error) {
 	c := centralSettings(getenv)
 	if !c.Enabled() {
@@ -142,13 +166,16 @@ func newReporter(st *Store, getenv func(string) string) (*report.Reporter, error
 	if name == "" {
 		name, _ = os.Hostname()
 	}
-	r := &report.Reporter{Store: st.rep, URL: c.URL, Token: token, Component: "atualiza",
+	q := &report.Store{DB: st.db.DB}
+	r := &report.Reporter{Store: q, URL: c.URL, Token: token, Component: "atualiza",
 		AppVersion: version, Instance: name, Log: func(m string) { log.Print(m) }}
-	st.reporting, st.kick = true, r.Kick
+	st.afterRound = append(st.afterRound, func(ctx context.Context, rep *Report, state *State) {
+		queueRound(ctx, st, q, r.Kick, rep, state)
+	})
 	return r, nil
 }
 
-// reportNow is `atualiza report`: queue the last round for the platform now (the worker sends
+// reportNow is `atualiza report-all`: queue the last round for the platform now (the worker sends
 // it). For the first time an installation reports, or after the platform lost its data.
 func reportNow(out, errw io.Writer) int {
 	if !centralSettings(os.Getenv).Enabled() {
@@ -182,11 +209,10 @@ func reportNow(out, errw io.Writer) int {
 		fmt.Fprintln(errw, err)
 		return 1
 	}
-	st.reporting = true
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	data, _ := json.Marshal(centralRound(rep, state))
-	if err := st.rep.Enqueue(ctx, st.db.DB, report.Item{Kind: report.KindAtualizaRound, Key: report.AtualizaRoundKey, At: rep.At, Data: data}); err != nil {
+	if err := (&report.Store{DB: st.db.DB}).Enqueue(ctx, st.db.DB, roundItem(rep, data)); err != nil {
 		fmt.Fprintln(errw, err)
 		return 1
 	}

@@ -5,6 +5,23 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 0.16.3 — 2026-12-21
+
+### Fixed
+- **`atualiza user` manages the accounts the panel signs in with.** It built its local
+  accounts from the `ATUALIZA_*` variables alone, so with `ATUALIZA_AUTH_CONFIG` it ignored the
+  file's local provider (its id, `users_file`, `totp_level`): it could manage another accounts
+  file, and deleting an account left the web tokens it owned as `<id>:<name>`. It now reads the
+  same sign-in config as the panel, and refuses, saying so, when that sign-in has no local
+  provider (Mastodon or OIDC only), instead of writing a `users.json` nobody signs in with. Run
+  it with the panel's environment (`docker compose exec web /atualiza user ...`); it does not
+  need `ATUALIZA_BASE_URL` or `ATUALIZA_SECRET`.
+
+### Changed
+- Reporting to the central platform lives in `report.go` and plugs in from its own `init`
+  (go-app-template rule 12; decision 0005's note). What is sent, its settings and the database
+  migrations are the same.
+
 ## 0.16.2 — 2026-12-21
 
 ### Fixed

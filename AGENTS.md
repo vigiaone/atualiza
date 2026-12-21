@@ -54,7 +54,7 @@ files beside it).
 | `auth.go` | sign-in from goweb `auth` (Mastodon roles by default, OIDC or local accounts by `ATUALIZA_AUTH`) |
 | `api.go`, `api_write.go`, `openapi.yaml` | the API: reads, writes (`monitors:write`, `runs:write`), its contract |
 | `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs` (`handleAPIDocs` in `web.go`), people's own read tokens (goweb 0014) |
-| `vigia.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all` |
+| `report.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all`; plugs in from its `init` |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes` | copy of open/gcn/relnotes (its `sync.sh`, never by hand): `/release-notes` |
 | `examples/` | `atualiza.yaml`, `rules`, `watch`, `targets` templates (`TestExamplesParse`) |
@@ -98,9 +98,11 @@ the decision that says why. Rules 20–30 are atualiza's own.
    something goes through `limitBody` and goweb's `CSRF` (`s.form`). Never write sign-in code here.
 5. **Accounts end with their tokens** (goweb 0015). `atualiza user` runs goweb's local `CLI()`
    with `Tokens` set to the API's token file (`apiTokens`), so deleting an account revokes the
-   tokens it made on the web (`TestUserDeleteRevokesTokens`). **Differs:** the CLI's accounts come
-   from `auth.LocalFromEnv("ATUALIZA", ...)`, not from the server's built sign-in, and there is no
-   `TestUserCLI`. Revoked sessions persist in `sessions.json` in `ATUALIZA_AUDIT_DIR`
+   tokens it made on the web (`TestUserDeleteRevokesTokens`). The CLI's accounts come from the
+   panel's own sign-in config (`authConfig` in `web.go`, its local provider by `localProvider`),
+   so the provider's id, `users_file` and `totp_level` are the panel's, and it refuses without a
+   local provider (`TestUserCLI`, provider id `team`): run it with the panel's environment.
+   Revoked sessions persist in `sessions.json` in `ATUALIZA_AUDIT_DIR`
    (`TestLogoutEndsTheSession`).
 6. **The API follows goweb's standard** (goweb 0008, 0009,
    [api-standard.md](https://gitlab.gutocarvalho.net/open/base/goweb/-/blob/main/docs/api-standard.md);
@@ -128,13 +130,18 @@ the decision that says why. Rules 20–30 are atualiza's own.
 11. **No internal detail on a page or in an API answer.** Errors are logged; the visitor gets the
     translated status (`renderError`), the API `internal` (`apiFail`). Panics cost one request a
     500 (`TestPanicIsContained`).
-12. **Reporting to vigia — differs: in `vigia.go`, set by environment** (goweb 0013; decision 0005).
+12. **Reporting to vigia stays in `report.go` — differs: set by environment** (goweb 0013;
+    decision 0005). It plugs in from its `init`: its queue table (`optionalSQLite`/`optionalPG`,
+    after the store's), its start in the worker (`workerStarts`, which hooks `Store.afterRound`)
+    and `report-all` (`commands`); nothing else calls it (`TestReportingPlugsIn`). **To remove
+    it:** delete `report.go` and `report_test.go` and the `ATUALIZA_VIGIA_CENTRAL_*` lines in
+    `.env.example` and the worker's `environment` in `docker-compose.yml`.
     Off without `ATUALIZA_VIGIA_CENTRAL_URL` (https, or http to loopback);
     `ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV` names the variable with the token (`VIGIA_CENTRAL_*`), read
     by the worker only, never in a log or an error. The worker queues the round (kind `round`,
     one key `last`) after the state is saved; a dry run queues nothing and a failed queue never
-    fails a round. One function (`panelUpdates`) builds the page's table and what is sent, fitted
-    to the platform's limits (`TestRoundReportsToCentral`, `TestCentralRoundFits`,
+    fails a round. One function (`panelUpdates`, in `state.go`) builds the page's table and what
+    is sent, fitted to the platform's limits (`TestRoundReportsToCentral`, `TestCentralRoundFits`,
     `TestNewReporterSettings`). No headless mode yet (decision 0005: the page is how a
     self-hosted atualiza is used).
 13. **The healthcheck follows `ATUALIZA_LISTEN`** in every form (`healthURL`, `TestHealthURL`);

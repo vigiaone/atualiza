@@ -179,6 +179,10 @@ docker compose exec web /atualiza user disable ana
 ```
 
 Admins set up TOTP at their first sign-in (`ATUALIZA_TOTP_LEVEL` says who must; `off` for nobody).
+`atualiza user` reads the panel's sign-in settings (`ATUALIZA_AUTH`, or the local provider of
+`ATUALIZA_AUTH_CONFIG` with its id, `users_file` and `totp_level`), so run it in the `web`
+container, which has them; without a local provider it refuses (those accounts live at the
+provider).
 
 ### 3. Messages and upstream tokens
 

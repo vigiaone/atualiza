@@ -221,3 +221,21 @@ func shortImage(img string) string {
 	}
 	return img
 }
+
+// panelUpdates is the panel's "to update" table: the actionable images grouped, marked new
+// when announced since the last report, siblings folded; with the counts of the tiles (before
+// folding). The page and the platform both use it.
+func panelUpdates(rep *Report, st *State) (ups []Update, behind, fresh, major int) {
+	since := st.since(st.LastReportAt)
+	for _, u := range group(rep.Items) {
+		u.New = since[u.Image+":"+u.Tag]
+		if u.New {
+			fresh++
+		}
+		if u.Level == "major" {
+			major++
+		}
+		ups = append(ups, u)
+	}
+	return collapse(ups), len(ups), fresh, major
+}

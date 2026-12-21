@@ -69,15 +69,8 @@ func loadWebConfig() (webConfig, error) {
 		watchFile: env("ATUALIZA_WATCH", ""),
 	}
 	c.monitorsFile = env("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
-	// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance)
-	getenv := func(k string) string {
-		if k == "ATUALIZA_INSTANCE" && os.Getenv(k) == "" {
-			return os.Getenv("ATUALIZA_MASTODON_URL")
-		}
-		return os.Getenv(k)
-	}
 	var err error
-	if c.auth, err = auth.FromEnv("ATUALIZA", getenv, c.auditDir); err != nil {
+	if c.auth, err = authConfig(os.Getenv, c.auditDir); err != nil {
 		return c, err
 	}
 	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
@@ -90,6 +83,33 @@ func loadWebConfig() (webConfig, error) {
 		return c, fmt.Errorf("ATUALIZA_FAMILY: %q (bolha, gcn)", c.family)
 	}
 	return c, nil
+}
+
+// authConfig is the sign-in from ATUALIZA_AUTH and friends (or ATUALIZA_AUTH_CONFIG): the
+// panel's and `atualiza user`'s, so both see the same local provider, its id and its file.
+// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance).
+func authConfig(getenv func(string) string, auditDir string) (auth.Config, error) {
+	withInstance := func(k string) string {
+		if k == "ATUALIZA_INSTANCE" && getenv(k) == "" {
+			return getenv("ATUALIZA_MASTODON_URL")
+		}
+		return getenv(k)
+	}
+	return auth.FromEnv("ATUALIZA", withInstance, auditDir)
+}
+
+// localProvider is the first local accounts provider of a sign-in config, if it has one.
+func localProvider(ac auth.Config) (*auth.Local, bool) {
+	ps := ac.Providers
+	if len(ps) == 0 && ac.Provider != nil {
+		ps = []auth.Provider{ac.Provider}
+	}
+	for _, p := range ps {
+		if l, ok := p.(*auth.Local); ok {
+			return l, true
+		}
+	}
+	return nil, false
 }
 
 type server struct {

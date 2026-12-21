@@ -70,7 +70,7 @@ func TestRoundReportsToCentral(t *testing.T) {
 	if _, err := run(ctx, c, st, roundOpts{dry: true}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := st.rep.Pending(ctx); n != 0 {
+	if n, _ := (&report.Store{DB: st.db.DB}).Pending(ctx); n != 0 {
 		t.Fatalf("a dry run queued %d", n)
 	}
 	for range 2 { // two rounds, one key: the queue keeps the latest
@@ -130,7 +130,7 @@ func TestNewReporterSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if r, err := newReporter(st, func(string) string { return "" }); r != nil || err != nil || st.reporting {
+	if r, err := newReporter(st, func(string) string { return "" }); r != nil || err != nil || len(st.afterRound) != 0 {
 		t.Fatal("reporting without a URL")
 	}
 	bad := func(k string) string {
@@ -144,5 +144,48 @@ func TestNewReporterSettings(t *testing.T) {
 	}
 	if _, err := newReporter(st, noTok); err == nil || strings.Contains(err.Error(), "secret-value-here") {
 		t.Errorf("token_env that is not a name: %v", err)
+	}
+}
+
+// TestReportingPlugsIn: reporting reaches the worker only through the hooks report.go's init
+// registers (rule 12): a worker -once start hooks the round, and what it returns sends it;
+// `report-all` is a registered command.
+func TestReportingPlugsIn(t *testing.T) {
+	w := newWorld(t)
+	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, w.srv.URL }
+	defer func() { upstreamBases = nil }()
+	f := newFakeCentral(t)
+	for k, v := range map[string]string{"ATUALIZA_VIGIA_CENTRAL_URL": f.srv.URL, "ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV": "VIGIA_CENTRAL_TOKEN",
+		"VIGIA_CENTRAL_TOKEN": strings.Repeat("t", 40), "ATUALIZA_INSTANCE_NAME": "test"} {
+		t.Setenv(k, v)
+	}
+	c := worldConfig(w, testDir(t))
+	c.noReport = true
+	st, err := storeFor(c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	var after []func(context.Context)
+	for _, start := range workerStarts {
+		if fn := start(ctx, &worker{cfg: c, st: st, now: time.Now}, true); fn != nil {
+			after = append(after, fn)
+		}
+	}
+	if len(st.afterRound) != 1 || len(after) != 1 {
+		t.Fatalf("hooks: %d after-round, %d after-once", len(st.afterRound), len(after))
+	}
+	if _, err := run(ctx, c, st, roundOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, fn := range after {
+		fn(ctx)
+	}
+	if len(f.items) != 1 || f.items[0].Kind != report.KindAtualizaRound {
+		t.Fatalf("sent: %+v", f.items)
+	}
+	if _, ok := commands["report-all"]; !ok {
+		t.Error("report-all is not registered")
 	}
 }

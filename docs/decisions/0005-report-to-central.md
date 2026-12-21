@@ -41,3 +41,11 @@ registra already send.
   would pass the size of one item on big fleets. A later kind can carry it in parts.
 - A headless mode (worker only, no page) is left for later: the page is how a self-hosted
   atualiza is used today.
+
+## Note (2026-12-21, 0.16.3)
+
+The code moved from `vigia.go` to `report.go`, in the go-app-template's shape (its rule 12):
+the file plugs in from its own `init` (the queue table after the store's migrations, a start in
+the worker that hooks the end of each round, the `report-all` command) and nothing else calls
+it, so an installation that never reports deletes the file and its variables. What is sent,
+the settings and the migration order (decision 0006) did not change.

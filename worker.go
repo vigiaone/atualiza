@@ -35,6 +35,11 @@ type worker struct {
 	credClient *http.Client
 }
 
+// workerStarts are the optional parts' starts, registered from their own file's init
+// (report.go), run before the first tick; once is `worker -once`. What one returns runs after
+// that single tick (nil: nothing). A start never stops the worker: it logs its own errors.
+var workerStarts []func(ctx context.Context, w *worker, once bool) func(context.Context)
+
 func runWorker(args []string) int {
 	fs := flag.NewFlagSet("atualiza worker", flag.ContinueOnError)
 	once := fs.Bool("once", false, "one tick and exit (tests, debugging)")
@@ -68,23 +73,19 @@ func runWorker(args []string) int {
 	} else {
 		log.Printf("ATUALIZA_WORKER_KEY is not set: credentials and channels cannot be saved on the page")
 	}
-	rep, err := newReporter(st, os.Getenv)
-	if err != nil {
-		// the panel and the messages go on; only the platform waits for a fixed setting
-		log.Printf("vigia central: %v; not reporting", err)
+	ctx := context.Background()
+	var afterOnce []func(context.Context)
+	for _, start := range workerStarts {
+		if f := start(ctx, w, *once); f != nil {
+			afterOnce = append(afterOnce, f)
+		}
 	}
 	if *once {
-		code := w.tick(context.Background())
-		if rep != nil {
-			if _, err := rep.SendOnce(context.Background()); err != nil {
-				log.Printf("vigia central: %v", err)
-			}
+		code := w.tick(ctx)
+		for _, f := range afterOnce {
+			f(ctx)
 		}
 		return code
-	}
-	if rep != nil {
-		go rep.Run(context.Background())
-		log.Printf("reporting to %s", centralSettings(os.Getenv).URL)
 	}
 	log.Printf("atualiza %s worker started", version)
 	w.runner().Run(context.Background())
