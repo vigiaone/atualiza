@@ -40,7 +40,7 @@ func (s *server) sourceRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /settings/sources", s.auth.Require(auth.Viewer, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.renderSources(w, r, http.StatusOK, r.URL.Query().Get("done"), "", nil)
 	})))
-	mux.Handle("POST /settings/sources", s.auth.Require(auth.Admin, s.auth.CSRF(http.HandlerFunc(s.handleSourcesSave))))
+	mux.Handle("POST /settings/sources", s.auth.Require(auth.Admin, s.form(s.handleSourcesSave)))
 }
 
 func (s *server) renderSources(w http.ResponseWriter, r *http.Request, status int, msg, errKey string, form *GitSource) {

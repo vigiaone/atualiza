@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -237,11 +238,7 @@ func main() {
 		flag.Parse()
 		log.SetFlags(0)
 		if *healthcheck {
-			resp, err := http.Get("http://127.0.0.1" + env("ATUALIZA_LISTEN", ":8080") + "/healthz")
-			if err != nil || resp.StatusCode != http.StatusOK {
-				os.Exit(1)
-			}
-			return
+			os.Exit(probeHealth(env("ATUALIZA_LISTEN", ":8080")))
 		}
 		log.Fatal(serve())
 	}
@@ -266,6 +263,40 @@ func main() {
 		push(c, "down", err.Error())
 		log.Fatal(err)
 	}
+}
+
+// healthURL is where the container healthcheck finds the page. It follows ATUALIZA_LISTEN:
+// a wildcard or empty host means "this machine".
+func healthURL(listen string) (string, error) {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", err
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz", nil
+}
+
+// probeHealth is `atualiza serve -healthcheck`: 0 when the page answers within 3 seconds.
+func probeHealth(listen string) int {
+	u, err := healthURL(listen)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ATUALIZA_LISTEN:", err)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(u) // #nosec G107 -- local health probe, URL built from our own listen address
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }
 
 // roundOpts: how a round runs.

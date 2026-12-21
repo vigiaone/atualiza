@@ -62,8 +62,8 @@ type channelFormView struct {
 func (s *server) notificationRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /settings/notifications", s.auth.Require(auth.Viewer, http.HandlerFunc(s.handleNotifications)))
 	mux.Handle("GET /settings/notifications/form", s.auth.Require(auth.Admin, http.HandlerFunc(s.handleChannelForm)))
-	mux.Handle("POST /settings/notifications/save", s.auth.Require(auth.Admin, s.auth.CSRF(http.HandlerFunc(s.handleChannelSave))))
-	mux.Handle("POST /settings/notifications/state", s.auth.Require(auth.Admin, s.auth.CSRF(http.HandlerFunc(s.handleChannelState))))
+	mux.Handle("POST /settings/notifications/save", s.auth.Require(auth.Admin, s.form(s.handleChannelSave)))
+	mux.Handle("POST /settings/notifications/state", s.auth.Require(auth.Admin, s.form(s.handleChannelState)))
 }
 
 func (s *server) settingsView(w http.ResponseWriter, r *http.Request, sub string) pageView {

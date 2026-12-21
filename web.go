@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -12,13 +13,17 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
@@ -183,9 +188,59 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("atualiza", version, relnotes.MustParse(changelog)))
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
-	mux.Handle("POST /api-docs", s.auth.CSRF(http.HandlerFunc(s.handleAPIDocs)))
+	mux.Handle("POST /api-docs", s.form(s.handleAPIDocs))
 	apidocs.Register(mux)
-	return securityHeaders(mux)
+	// recoverPanics is outside securityHeaders, so the 500 it writes carries them too
+	return s.recoverPanics(securityHeaders(mux))
+}
+
+// maxForm caps every form's body before the CSRF check parses it. Handlers that take less
+// keep their own, smaller limit.
+const maxForm = 64 << 10
+
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// form is how every POST page route is mounted: the body limit first, then the CSRF check.
+func (s *server) form(h http.HandlerFunc) http.Handler { return limitBody(s.auth.CSRF(h)) }
+
+// recoverPanics turns a panic in one request into a 500 for that request only and logs the
+// stack: the translated error page, or the API's "internal" under /api/. The visitor never
+// sees the panic text.
+func (s *server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			log.Printf("panic: %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+			s.panicPage(w, r)
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// panicPage answers a request whose handler panicked. If drawing the error page panics too,
+// a plain 500 is the last resort.
+func (s *server) panicPage(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if recover() != nil {
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		}
+	}()
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		api.Error(w, http.StatusInternalServerError, api.CodeInternal, "")
+		return
+	}
+	s.renderError(w, r, http.StatusInternalServerError, "internal")
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -195,6 +250,9 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		// script-src/connect-src 'self' exist only for the bolha-bar the edge injects (/__bolha/bar.js
 		// and its services.json, same origin); the pages themselves carry no script.
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -347,7 +405,7 @@ func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 	page, err := apidocs.New(w, r, s.auth, &auth.WebTokens{Tokens: s.tokens}, openapiDoc, o)
 	if err != nil {
 		log.Printf("api docs: %v", err)
-		s.renderError(w, r, http.StatusInternalServerError, "")
+		s.renderError(w, r, http.StatusInternalServerError, "internal")
 		return
 	}
 	v.APIPage = &page
@@ -427,7 +485,7 @@ func (a *auditLog) write(account, role, event, page string) {
 	}
 }
 
-// serve runs the web page until the process is stopped.
+// serve runs the web page until SIGINT/SIGTERM, then lets the requests in flight finish.
 func serve() error {
 	cfg, err := loadWebConfig()
 	if err != nil {
@@ -444,9 +502,23 @@ func serve() error {
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
 	log.Printf("atualiza %s serving on %s", version, cfg.listen)
-	return srv.ListenAndServe()
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return s.st.Close()
 }
 
 func must[T any](v T, err error) T {

@@ -75,8 +75,8 @@ func (s *server) monitorRoutes(mux *http.ServeMux) {
 		}
 		s.renderMonitors(w, r, http.StatusOK, f, nil, "", msg, "")
 	})))
-	mux.Handle("POST /monitors", s.auth.Require(auth.Editor, s.auth.CSRF(http.HandlerFunc(s.handleMonitorPost))))
-	mux.Handle("POST /monitors/{id}/{action}", s.auth.Require(auth.Editor, s.auth.CSRF(http.HandlerFunc(s.handleMonitorAction))))
+	mux.Handle("POST /monitors", s.auth.Require(auth.Editor, s.form(s.handleMonitorPost)))
+	mux.Handle("POST /monitors/{id}/{action}", s.auth.Require(auth.Editor, s.form(s.handleMonitorAction)))
 }
 
 func (s *server) renderMonitors(w http.ResponseWriter, r *http.Request, status int, f monitorForm, t *testResult, line, msg, errKey string) {

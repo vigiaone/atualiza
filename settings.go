@@ -50,8 +50,8 @@ func (s *server) settingsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /settings", s.auth.Require(auth.Viewer, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.renderSettings(w, r, http.StatusOK, r.URL.Query().Get("done"), "")
 	})))
-	mux.Handle("POST /settings/save", s.auth.Require(auth.Admin, s.auth.CSRF(http.HandlerFunc(s.handleSettingsSave))))
-	mux.Handle("POST /settings/run", s.auth.Require(auth.Editor, s.auth.CSRF(http.HandlerFunc(s.handleSettingsRun))))
+	mux.Handle("POST /settings/save", s.auth.Require(auth.Admin, s.form(s.handleSettingsSave)))
+	mux.Handle("POST /settings/run", s.auth.Require(auth.Editor, s.form(s.handleSettingsRun)))
 }
 
 // schedule is the saved schedule, or the one the worker will write on its first tick.
