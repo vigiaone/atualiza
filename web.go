@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/bolha/atualiza/internal/relnotes"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
 
 //go:embed templates

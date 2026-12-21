@@ -123,7 +123,7 @@ half an hour. Step 2 happens in your sign-in provider's web interface.
   is recommended (step 3).
 
 ```sh
-git clone https://gitlab.gutocarvalho.net/open/bolha/atualiza.git && cd atualiza
+git clone https://gitlab.gutocarvalho.net/open/vigia/atualiza.git && cd atualiza
 cp .env.example .env                                     # every setting, commented
 mkdir -p config && cp examples/atualiza.yaml config/     # what to watch: step 4
 ```
@@ -497,8 +497,8 @@ cat config/id_ed25519.pub               # the public key, for step 2
 **2. Install the probe on each host** (as root, from a copy of this repository's `probe/`):
 
 ```sh
-curl -fsSLO https://gitlab.gutocarvalho.net/open/bolha/atualiza/-/raw/main/probe/install.sh
-curl -fsSLO https://gitlab.gutocarvalho.net/open/bolha/atualiza/-/raw/main/probe/atualiza-probe
+curl -fsSLO https://gitlab.gutocarvalho.net/open/vigia/atualiza/-/raw/main/probe/install.sh
+curl -fsSLO https://gitlab.gutocarvalho.net/open/vigia/atualiza/-/raw/main/probe/atualiza-probe
 less install.sh atualiza-probe       # read them: they run as root
 sudo sh install.sh 'ssh-ed25519 AAAA... atualiza'
 ```

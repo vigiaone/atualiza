@@ -4,6 +4,12 @@ All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); 
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
+
+## 0.16.1 — 2026-12-21
+
+### Changed
+- The repository moved to `open/vigia/atualiza` (the vigia family's group); the Go module path
+  follows. No change in behaviour. The old address redirects.
 ## 0.16.0 — 2026-12-21
 
 ### Added

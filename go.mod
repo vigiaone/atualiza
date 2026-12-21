@@ -1,4 +1,4 @@
-module gitlab.gutocarvalho.net/open/bolha/atualiza
+module gitlab.gutocarvalho.net/open/vigia/atualiza
 
 go 1.26.0
 

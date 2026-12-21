@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/bolha/atualiza/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
 
 // Every VERSION needs its CHANGELOG.md entry.
