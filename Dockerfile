@@ -17,6 +17,7 @@ COPY --from=build /atualiza /atualiza
 # /data keeps state.json and report.json; owned by the app's user so a new volume takes this owner
 COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
-# one round by default (cron); `serve` for the page (healthcheck: serve -healthcheck)
+# no command: one round, then exit; `worker` runs the schedule from the database, `serve` the page
+# (healthcheck: serve -healthcheck)
 EXPOSE 8080
 ENTRYPOINT ["/atualiza"]

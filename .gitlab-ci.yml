@@ -1,6 +1,6 @@
 # Builds the image and publishes it to the images group (registry.gutocarvalho.net/images/atualiza).
 # Runs on the bolha dind runners (bravo-open-*, untagged jobs).
-# The version is in the VERSION file. Tags: X.Y.Z-BUILD (immutable, pin this one in the cron), X.Y.Z and latest.
+# The version is in the VERSION file. Tags: X.Y.Z-BUILD (immutable, pin this one in the deployment), X.Y.Z and latest.
 include:
   - project: 'open/base/ci-templates'
     file: '/security.yml'

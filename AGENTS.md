@@ -20,7 +20,9 @@ the people who update it by direct message on Mastodon (and the channels set on 
 ```sh
 gofmt -l .            # must print nothing
 go vet ./...
-go test -race ./...   # offline: every server is faked in the tests
+go test -p 1 ./...    # offline: every server is faked in the tests (CI: CGO_ENABLED=0, so no -race)
+GOWEB_TEST_BACKEND=postgres GOWEB_TEST_POSTGRES='postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable' \
+  go test -p 1 ./...  # the same tests on PostgreSQL (docker run postgres:17-alpine)
 bash -n probe/atualiza-probe
 shellcheck -s sh probe/install.sh   # the installer runs as root on other people's hosts
 ```
@@ -45,6 +47,7 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
 | `examples/` | `atualiza.yaml`, `rules`, `watch`, `targets` templates |
 | `docker-compose.yml`, `.env.example`, `contrib/initdb/` | the README's install: web, worker and PostgreSQL from one `.env`, each container given only its own variables (the page gets none of the worker's secrets); the database and role made on first boot. A new variable goes in `.env.example` and in its service's `environment` |
 | `testdata/` | goldens: the bot's posts, upstream answers |
+| `standard_test.go` | the family's web rules: security headers, nothing inline, panics, body limits, healthcheck, both families, the bot's texts in pt and en |
 | `docs/decisions/` | decisions that are expensive to change |
 
 ## Rules a change must keep
