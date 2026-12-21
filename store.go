@@ -55,7 +55,8 @@ CREATE TABLE monitors (
 );
 `}}
 
-// Migrations are every PostgreSQL migration of the store, goweb's tables first.
+// Migrations are every PostgreSQL migration of the store, goweb's tables first: the opposite of
+// the go-app-template, kept because it is released (decision 0006). New ones go at the end.
 func Migrations() []pgkit.Migration {
 	var m []pgkit.Migration
 	// confkit's (the last good config file, 0.12) come after atualiza-1: migrations only append
