@@ -231,8 +231,8 @@ func TestWebAssets(t *testing.T) {
 		if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/css") || resp.Header.Get("Cache-Control") != "public, max-age=3600" || len(b) < 100 {
 			t.Errorf("%s: %d %q %q", p, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Cache-Control"))
 		}
-		if p == "/assets/style.css" && !strings.HasPrefix(string(b), "/* open/gcn/ui ") {
-			t.Error("style.css is not the open/gcn/ui copy")
+		if p == "/assets/style.css" && !strings.HasPrefix(string(b), "/* open/base/ui ") {
+			t.Error("style.css is not the open/base/ui copy")
 		}
 	}
 	_, body := get(t, c, ts.URL+"/")
@@ -321,7 +321,7 @@ func TestWebLocalAccounts(t *testing.T) {
 	}
 }
 
-// The Ubuntu font (open/gcn/ui 0.2+) is served from the image and the CSP lets it load.
+// The Ubuntu font (open/base/ui 0.2+) is served from the image and the CSP lets it load.
 func TestFontsServed(t *testing.T) {
 	ts, _, _ := webServer(t, "admin")
 	res, err := ts.Client().Get(ts.URL + "/assets/fonts/ubuntu-latin-400-normal.woff2")
