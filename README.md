@@ -679,4 +679,4 @@ example compose uses `latest`. What changed in each one:
 
 ## License
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
