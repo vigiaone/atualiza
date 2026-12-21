@@ -5,6 +5,27 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 0.16.2 — 2026-12-21
+
+### Fixed
+- **The container healthcheck works with any `ATUALIZA_LISTEN`.** With `0.0.0.0:8080` or
+  `[::]:8080` it asked a wrong address and the container was marked unhealthy; it now asks
+  127.0.0.1 on that port, and gives up after 3 seconds instead of hanging.
+- **A failing page no longer takes the answer down with it.** An unexpected error while drawing
+  a page shows the usual error page (the API answers `internal`), logs the details, and the
+  other requests go on.
+- **The page stops cleanly.** On `docker stop` (SIGTERM) it finishes the requests in flight
+  (up to 10 seconds) and closes the database, instead of being cut off.
+
+### Security
+- Every form has a size limit (64 KiB) before it is read: "Run now" on Settings and the
+  pause/resume/remove buttons on Monitors had none. Request headers are capped at 16 KiB.
+- The pages send `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin` and a
+  `Permissions-Policy` that turns off camera, microphone and location.
+
+### Changed
+- goweb 0.28.0 (its module moved to `open/base/goweb`; no change in behaviour).
+
 ## 0.16.1 — 2026-12-21
 
 ### Changed
