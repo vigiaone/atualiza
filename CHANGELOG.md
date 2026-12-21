@@ -3,6 +3,14 @@
 All notable changes to atualiza. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
+
+## 0.16.0 — 2026-12-21
+
+### Added
+- The panel can take its current sign-in and the vigia sign-in together (`<PREFIX>_AUTH_CONFIG`,
+  a YAML file with both providers): goweb 0.27.1 reads Zitadel's project roles from one
+  organization only (`roles_org`, goweb decision 0017), so a role held in another organization
+  opens nothing.
 ## 0.15.4 — 2026-12-20
 
 ### Security
