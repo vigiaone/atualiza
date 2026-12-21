@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/seal"
 )
 
 // The worker replaces cron: it reads the schedule from the database (changed on the page),

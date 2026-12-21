@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
 )
 
 func worldConfig(w *fakeWorld, dir string) *config {

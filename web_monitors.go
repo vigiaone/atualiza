@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // The monitors page: everyone signed in sees what is watched; editors add, test, pause

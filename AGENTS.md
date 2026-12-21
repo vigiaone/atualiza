@@ -99,7 +99,7 @@ shellcheck -s sh probe/install.sh   # the installer runs as root on other people
     (`TestAPIContract`).
 14. **Notification kinds are declared in goweb `notify`.** A kind needs its format in `sendTo`
     and `sendText` (`channels_worker.go`) and a test; without one it fails with "no format".
-15. **The panel is the family's look** (`VISUAL.md`, open/gcn/ui's `check.sh` passes):
+15. **The panel is the family's look** (`VISUAL.md`, open/base/ui's `check.sh` passes):
     `assets/style.css`, `assets/fonts/` and `VISUAL.md` are ui's copies (its `sync.sh`, never edited
     here), `assets/atualiza.css` is ours; pt and en for every text (`webtexts.go`,
     `TestWebLanguages`); nothing inline, the CSP allows only `'self'` (`TestCSPAllowsOnlyTheBar`,
@@ -114,7 +114,7 @@ entry in `CHANGELOG.md` (`TestChangelogHasVersion`). Docs, CI or tests alone nee
 
 ## Security checks
 
-CI runs the shared security stage from `open/gcn/ci-templates` (betterleaks, govulncheck and
+CI runs the shared security stage from `open/base/ci-templates` (betterleaks, govulncheck and
 trivy block; gosec, semgrep, yamllint, shellcheck and poutine inform), then vet, gofmt and the
 tests. For a gosec false positive use a narrow `#nosec G### -- reason`. Locally:
 `scripts/pre-pr.sh` runs the same gates locally, in Docker.

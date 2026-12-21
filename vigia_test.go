@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // fakeCentral is the platform: it keeps every item it is sent.

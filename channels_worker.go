@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/notify"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
+	"gitlab.gutocarvalho.net/open/base/goweb/notify"
+	"gitlab.gutocarvalho.net/open/base/goweb/seal"
 )
 
 // Notification channels, the worker's side. While no channel exists on the page, the

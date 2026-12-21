@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // Settings → Sources: where the rounds look. Git (Kubernetes manifests) can be set here;

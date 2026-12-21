@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
 

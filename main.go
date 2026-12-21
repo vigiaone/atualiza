@@ -19,7 +19,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	_ "time/tzdata" // the image has no zone files
 )
 

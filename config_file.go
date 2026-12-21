@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 )
 
 // The operator's lists: the rules (where each image's releases are), the watch list (software

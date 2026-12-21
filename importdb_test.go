@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/notify"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit/pgtest"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/notify"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit/pgtest"
 )
 
 // fillStore writes one of everything the store keeps, the way the app writes it.

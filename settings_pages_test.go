@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/notify"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
+	"gitlab.gutocarvalho.net/open/base/goweb/creds"
+	"gitlab.gutocarvalho.net/open/base/goweb/notify"
+	"gitlab.gutocarvalho.net/open/base/goweb/seal"
 )
 
 // publishKey plays the worker: it publishes its public key in the database.

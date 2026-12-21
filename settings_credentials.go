@@ -9,10 +9,10 @@ import (
 	"time"
 	"unicode"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/seal"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/creds"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/seal"
 )
 
 // Settings → Credentials: tokens that lift the upstreams' limits or reach private

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/creds"
+	"gitlab.gutocarvalho.net/open/base/goweb/creds"
 )
 
 // Credentials saved on the page, the worker's side. The page seals each value with the

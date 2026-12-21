@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/jobs"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/jobs"
 )
 
 // Settings → Schedule: administrators change when the worker runs the rounds and the

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 )
 
 // filesSeen is the operator's lists as the worker last read them, published in the database

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
 )
 
 func apiGet(t *testing.T, ts interface{ Client() *http.Client }, url, token string) (int, map[string]any) {

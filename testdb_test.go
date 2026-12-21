@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit/pgtest"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit/pgtest"
 )
 
 // testDir is the data directory of a test. With GOWEB_TEST_BACKEND=postgres the test's database

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // fakeInstance: OAuth authorize/token/revoke + verify_credentials with a role.

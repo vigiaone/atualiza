@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // Reporting to a central platform (vigia.one; goweb/report, decision 0005): after each round
