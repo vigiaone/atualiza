@@ -27,6 +27,6 @@ require (
 )
 
 require (
-	gitlab.gutocarvalho.net/open/base/goweb v0.28.0
+	gitlab.gutocarvalho.net/open/base/goweb v0.31.0
 	golang.org/x/sys v0.49.0 // indirect
 )
