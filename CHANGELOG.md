@@ -5,6 +5,58 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.1.0 — 2026-12-22
+
+Names and files follow go-app-template's decision 0004 (one name per app). The program reads
+what it read in 1.0: only the repository's examples, the compose file and the docs move.
+
+### Changed
+- **Examples renamed:** `examples/atualiza.yaml` → `config.example.yaml` (copy it to
+  `config/atualiza.yaml`), `.env.example` split into `panel.env.example` (the page's secrets) and
+  `worker.env.example` (the worker's key and tokens); `.env.example` keeps only compose's own
+  variables (database passwords, port, image). New `auth.example.yaml`: goweb's providers file,
+  for `panel.sign_in.providers_file: /config/auth.yaml` (`TestAuthExampleLoads` loads it).
+  `examples/` keeps only the old text files for `config import`.
+- **docker-compose.yml:** services and containers `atualiza` (the page, was `web`) and
+  `atualiza-worker` (was `worker`); each reads its own `env_file` (`panel.env`, `worker.env`)
+  instead of variables passed through from `.env`; `./config` at `/config` read-only in both
+  (`ATUALIZA_CONFIG=/config/atualiza.yaml`), `./ssh` at `/ssh` read-only in the worker only.
+  `panel.env`, `worker.env` and `ssh/` are git- and docker-ignored.
+- The start error without `ATUALIZA_CONFIG` names `config.example.yaml`.
+- No path in the code changes: the SSH key and `known_hosts` have no default (they come from
+  `worker.ssh.key_file` and `known_hosts_file`, read only, by the worker alone) and nothing
+  assumes `/config/conf` or `/config/id_ed25519`.
+
+### Upgrading
+
+**With the compose file:** `docker compose down`, then move the secrets out of `.env`:
+`ATUALIZA_SECRET`, `ATUALIZA_AUTH_KEY`, `ATUALIZA_CLIENT_SECRET` (and a providers file's
+`client_id_env`/`client_secret_env` variables) into `panel.env`; `ATUALIZA_WORKER_KEY` (unchanged:
+a new key leaves every sealed credential unreadable), `ATUALIZA_MASTODON_TOKEN`,
+`ATUALIZA_GITHUB_TOKEN`, `ATUALIZA_K8S_TOKEN`, `ATUALIZA_PUSH_URL` and `VIGIA_CENTRAL_TOKEN` into
+`worker.env`; `.env` keeps `POSTGRES_PASSWORD`, `ATUALIZA_DB_PASSWORD`, `ATUALIZA_PORT` and
+`ATUALIZA_IMAGE`. A providers file goes in `config/auth.yaml` with
+`providers_file: /config/auth.yaml`. Then `docker compose up -d --remove-orphans` (the old `web`
+and `worker` containers go). `docker compose exec web ...` is now `exec atualiza ...`.
+
+**gcn production (infra-config `atualiza/`), kuma**, in one deploy with the image:
+
+1. `/etc/atualiza/config/` (new) holds `atualiza.yaml` (from `/etc/atualiza/conf/`) and
+   `auth.yaml` (the providers file web-gcn-setup.sh writes, today mounted at `/auth/auth.yaml`);
+   readable by uid 65532. In `atualiza.yaml`: `worker.ssh.key_file: /ssh/id_ed25519`,
+   `worker.ssh.known_hosts_file: /ssh/known_hosts`, `panel.sign_in.providers_file:
+   /config/auth.yaml`.
+2. `/etc/atualiza/ssh/` (new) holds `id_ed25519` and `known_hosts` (moved with `mv` from
+   `/etc/atualiza`), owned by 65532. The worker only reads them.
+3. Worker (`atualiza-worker`): `-v /etc/atualiza/config:/config:ro -v /etc/atualiza/ssh:/ssh:ro`
+   instead of `-v /etc/atualiza:/config:ro`; `ATUALIZA_CONFIG=/config/atualiza.yaml`. Its secrets
+   in `/etc/atualiza/worker.env` (keep the file and its `ATUALIZA_WORKER_KEY`; append the token
+   lines of `/etc/atualiza/env` and `central.env`, then drop those two); `db.env` stays.
+4. Panel (`atualiza-web-gcn` → `atualiza`): `-v /etc/atualiza/config:/config:ro` instead of the
+   `/config/conf` and `/auth` mounts; `ATUALIZA_CONFIG=/config/atualiza.yaml`;
+   `web-gcn.env` → `/etc/atualiza/panel.env` (`mv`, the keys unchanged). The new container name
+   reaches whatever names the old one (reverse proxy upstream, monitors).
+
 ## 1.0.0 — 2026-12-21
 
 **Breaking: every setting moves into `atualiza.yaml`.** Read *Adopting the file* before

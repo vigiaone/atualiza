@@ -139,7 +139,7 @@ func (k fileKey) scope() string {
 
 func (k fileKey) in(scope string) bool { s := k.scope(); return s == "" || s == scope }
 
-// fileKeys: every key, in the file's order (examples/atualiza.yaml sets them all,
+// fileKeys: every key, in the file's order (config.example.yaml sets them all,
 // TestExampleSetsEveryKey). report.go appends worker.vigia_central.*.
 var fileKeys = []fileKey{
 	{key: "lang", env: "ATUALIZA_LANG", live: true},
@@ -255,7 +255,7 @@ func configPath() (string, error) {
 	}
 	path := strings.TrimSpace(os.Getenv("ATUALIZA_CONFIG"))
 	if path == "" {
-		return "", errors.New("ATUALIZA_CONFIG is required: since 1.0 every setting comes from atualiza.yaml (see examples/atualiza.yaml)")
+		return "", errors.New("ATUALIZA_CONFIG is required: since 1.0 every setting comes from atualiza.yaml (see config.example.yaml)")
 	}
 	return path, nil
 }

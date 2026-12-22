@@ -34,8 +34,9 @@ docker build --build-arg BUILD=local -t atualiza:local .
 
 Run it: `go run . -dry-run` for one round that touches nothing, `go run . serve` for the panel
 (http://127.0.0.1:8080), `go run . worker` for the rounds, each with
-`ATUALIZA_CONFIG=examples/atualiza.yaml`: every setting and the lists are in that file, the
-environment holds only secrets and where the process runs (`.env.example`, the README's Settings).
+`ATUALIZA_CONFIG=config.example.yaml`: every setting and the lists are in that file, the
+environment holds only secrets and where the process runs (`panel.env.example`,
+`worker.env.example`, the README's Settings).
 
 ## Map
 
@@ -59,8 +60,9 @@ environment holds only secrets and where the process runs (`.env.example`, the R
 | `report.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all`; plugs in from its `init` |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes` | copy of open/gcn/relnotes (its `sync.sh`, never by hand): `/release-notes` |
-| `examples/` | `atualiza.yaml` with every key (`TestExampleSetsEveryKey`); `rules`, `watch`, `targets`, the old text files for `config import` (`TestExamplesParse`) |
-| `docker-compose.yml`, `Dockerfile`, `.env.example`, `contrib/initdb/` | the README's install: web, worker and PostgreSQL; `./config` (atualiza.yaml) mounted in both, `./ssh` in the worker only; `.env` holds only secrets, each container given only its own (the page gets none of the worker's); the database and role made on first boot. A new secret goes in `.env.example` and its service's `environment`; a new setting goes in the file |
+| `config.example.yaml`, `auth.example.yaml` | the settings file with every key (`TestExampleSetsEveryKey`), copied to `config/atualiza.yaml`; goweb's providers file, copied to `config/auth.yaml` (`TestAuthExampleLoads`) |
+| `examples/` | `rules`, `watch`, `targets`: the old text files for `config import` (`TestExamplesParse`) |
+| `docker-compose.yml`, `Dockerfile`, `.env.example`, `panel.env.example`, `worker.env.example`, `contrib/initdb/` | the README's install, with go-app-template's decision 0004 names: containers `atualiza` (the page) and `atualiza-worker`, and PostgreSQL; `./config` (atualiza.yaml, auth.yaml) at `/config` read-only in both, `./ssh` at `/ssh` read-only in the worker only; each container's secrets in its own env file (`panel.env`, `worker.env`: the page gets none of the worker's), `.env` only compose's own (database passwords, port, image); the database and role made on first boot. A new secret goes in its process's `*.env.example`; a new setting goes in the file |
 | `testdata/` | goldens: the bot's posts, upstream answers |
 | `standard_test.go` | the family's web rules: security headers, nothing inline, panics, body limits, healthcheck, both families, the bot's texts in pt and en |
 | `VISUAL.md` | the visual standard (copy from open/base/ui) |
@@ -95,7 +97,7 @@ the decision that says why. Rules 20–30 are atualiza's own.
    `TestProductionPanelSame016`, against `config_v016_test.go`): don't edit those readers.
    Reload: the worker takes lists at once, the panel `lang`; the rest is named as waiting for a
    restart (`TestWorkerSettingsWaitForRestart`, `TestPanelConfigReload`). A new setting: a
-   `fileKeys` entry and a field in `config_settings.go`, its loader, `examples/atualiza.yaml`.
+   `fileKeys` entry and a field in `config_settings.go`, its loader, `config.example.yaml`.
    Nothing instance-specific in the code (rule 21). How the lists are read and reloaded is rule 26.
 3. **Both databases** (goweb 0010; decision 0002). `ATUALIZA_DB` is a postgres:// DSN or a SQLite
    path. SQL is written once: `?` placeholders through the store's `rdb`/`rtx` (rebound on
@@ -151,8 +153,8 @@ the decision that says why. Rules 20–30 are atualiza's own.
     the worker (`workerStarts`, which hooks `Store.afterRound`), `report-all` (`commands`) and its
     keys in atualiza.yaml (`fileKeys`, `fileHooks`: `worker.vigia_central.*`); nothing else calls
     it (`TestReportingPlugsIn`). **To remove it:** delete `report.go` and `report_test.go`, the
-    `VigiaCentral` line in `workerYAML`, `worker.vigia_central` in `examples/atualiza.yaml` and
-    `VIGIA_CENTRAL_TOKEN` in `.env.example` and `docker-compose.yml`.
+    `VigiaCentral` line in `workerYAML`, `worker.vigia_central` in `config.example.yaml` and
+    `VIGIA_CENTRAL_TOKEN` in `worker.env.example` and `docker-compose.yml`.
     Off without `worker.vigia_central.url` (https, or http to loopback); `token_env` names the
     variable with the token (`VIGIA_CENTRAL_*`), read by the worker only, never in a log or an
     error. The worker queues the round (kind `round`,
@@ -183,7 +185,7 @@ the decision that says why. Rules 20–30 are atualiza's own.
     The first cases in `TestClassify` come from running that script: don't change them to make a
     new rule pass. New behaviour gets new cases, marked as not in versions.py.
 21. **Nothing instance-specific in the code.** Hosts, repositories, accounts, upstream exceptions:
-    all in the config file (`examples/atualiza.yaml`). A rule that only makes sense for one deployment belongs in that deployment's
+    all in the config file (`config.example.yaml`). A rule that only makes sense for one deployment belongs in that deployment's
     config.
 22. **The probe stays read-only and self-limiting.** It runs as root through a forced command, so
     it never takes arguments, never writes outside its lock file, and must give up (not wait)

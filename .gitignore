@@ -1,3 +1,6 @@
 .env
 data/
 config/
+panel.env
+worker.env
+ssh/

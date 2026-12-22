@@ -1,0 +1,23 @@
+# goweb's providers file, for a panel that signs in with more than one provider: copy to
+# config/auth.yaml and set panel.sign_in.providers_file: /config/auth.yaml in atualiza.yaml
+# (then leave panel.sign_in.type and its keys out). No secrets here: client_id_env and
+# client_secret_env name the variables, in panel.env, that hold them. The ids are kept in the
+# sessions and the local accounts: never change them once people sign in.
+auth:
+  session_ttl: 4h
+  providers:
+    - id: local
+      type: local
+      label: Local account
+      users_file: /audit/users.json
+      totp_level: admin             # who must use TOTP: off, admin, editor, all
+    - id: sso
+      type: oidc
+      label: Single sign-on
+      issuer: https://id.example.org
+      scopes: [openid, profile, groups]
+      roles_claim: groups
+      client_id_env: ATUALIZA_LOGIN_CLIENT_ID
+      client_secret_env: ATUALIZA_LOGIN_CLIENT_SECRET
+      roles: {admins: admin, staff: editor, members: viewer}
+      end_session: true

@@ -1,4 +1,5 @@
-# atualiza configuration (decisions 0003 and 0007): every setting that is not a secret, then the
+# atualiza configuration (decisions 0003 and 0007): copy to config/atualiza.yaml (mounted at
+# /config, ATUALIZA_CONFIG=/config/atualiza.yaml). Every setting that is not a secret, then the
 # lists: what the probe reaches, which containers to leave out, where each image's releases are
 # (the first rule that matches wins) and software outside containers.
 #
@@ -35,7 +36,7 @@ worker:
   #   path: apps
   #   token_env: (default ATUALIZA_K8S_TOKEN) the token's variable, for a private project
   # ssh:                      # source ssh: the probe's key and the hosts it may reach (targets)
-  #   key_file: /ssh/id_ed25519         # the worker's own mount: the panel never sees the key
+  #   key_file: /ssh/id_ed25519         # ./ssh, the worker's own mount (read-only): the panel never sees the key
   #   known_hosts_file: /ssh/known_hosts
   # mastodon:                 # the account that sends the direct messages (until a channel exists)
   #   url: https://mastodon.example
@@ -60,7 +61,7 @@ panel:
     local:
       users_file: /audit/users.json
       totp_level: admin       # who must use TOTP: off, admin, editor, all
-    # providers_file: /auth/auth.yaml       # goweb's providers file instead of type (ids are kept in sessions: never change them)
+    # providers_file: /config/auth.yaml     # goweb's providers file instead of type (auth.example.yaml; ids are kept in sessions: never change them)
     # global_admins: [ana]
     # roles: [Admins=admin, Staff=editor, Members]
     # client_id: the-app-client-id

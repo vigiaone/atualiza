@@ -1,34 +1,36 @@
-# atualiza with everything it needs on one host: the page (web), the worker that runs the rounds,
-# and PostgreSQL. Step by step: README > Install.
+# atualiza with everything it needs on one host: the page (atualiza), the worker that runs the
+# rounds (atualiza-worker), and PostgreSQL. Step by step: README > Install. Names and files
+# follow decision 0004 of go-app-template.
 #
-#   cp .env.example .env                                   # the secrets, read by this file only
-#   mkdir -p config ssh && cp examples/atualiza.yaml config/   # every setting and what to watch (edit it)
+#   cp .env.example .env                    # compose's own: database passwords, port, image
+#   cp panel.env.example panel.env          # the page's secrets
+#   cp worker.env.example worker.env        # the worker's secrets (its key, the tokens)
+#   mkdir -p config ssh && cp config.example.yaml config/atualiza.yaml   # every setting and what to watch (edit it)
 #   docker compose up -d
 #
-# Since 1.0 every setting is in config/atualiza.yaml (both containers read it); .env holds only
-# secrets, and each container gets only its own: the worker holds the worker key and the bot's
-# and upstream tokens, the page none of them. The SSH probe's key goes in ./ssh, mounted in the
-# worker only. Put the page behind your HTTPS reverse proxy (127.0.0.1:${ATUALIZA_PORT}; the
-# sign-in cookie needs HTTPS). PostgreSQL creates the role and the database on first boot only
-# (an empty ./data/postgres).
+# Every setting is in config/atualiza.yaml (both containers read it, with config/auth.yaml when
+# the page uses a providers file); the env files hold only secrets, and each container gets only
+# its own: the worker holds the worker key and the bot's and upstream tokens, the page none of
+# them. The SSH probe's key and known_hosts go in ./ssh, mounted in the worker only. Put the page
+# behind your HTTPS reverse proxy (127.0.0.1:${ATUALIZA_PORT}; the sign-in cookie needs HTTPS).
+# PostgreSQL creates the role and the database on first boot only (an empty ./data/postgres).
 x-image: &image ${ATUALIZA_IMAGE:-registry.gutocarvalho.net/images/atualiza:latest}
 
 services:
-  web:
+  atualiza:
     image: *image
+    container_name: atualiza
     # build: .              # to build from this checkout instead of pulling the image
     command: ["serve"]
     restart: unless-stopped
+    env_file: panel.env   # ATUALIZA_SECRET, ATUALIZA_AUTH_KEY, ATUALIZA_CLIENT_SECRET
     environment:
       ATUALIZA_CONFIG: /config/atualiza.yaml
       ATUALIZA_DB: postgres://atualiza:${ATUALIZA_DB_PASSWORD:?set ATUALIZA_DB_PASSWORD in .env}@postgres:5432/atualiza?sslmode=disable
       ATUALIZA_AUDIT_DIR: /audit   # access.jsonl, tokens.json (API tokens), users.json (local accounts), sessions.json
-      ATUALIZA_SECRET: ${ATUALIZA_SECRET:?set ATUALIZA_SECRET in .env}
-      ATUALIZA_AUTH_KEY: ${ATUALIZA_AUTH_KEY:-}           # local accounts only
-      ATUALIZA_CLIENT_SECRET: ${ATUALIZA_CLIENT_SECRET:-} # Mastodon or OIDC sign-in
     volumes:
       - ./data/web:/audit
-      - ./config:/config:ro   # a directory, so a file replaced with mv is seen
+      - ./config:/config:ro   # atualiza.yaml (and auth.yaml); a directory, so a file replaced with mv is seen
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -44,26 +46,23 @@ services:
       data: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
 
-  worker:
+  atualiza-worker:
     image: *image
+    container_name: atualiza-worker
     command: ["worker"]
     restart: unless-stopped
     stop_grace_period: 600s   # lets a round in progress finish
+    # ATUALIZA_WORKER_KEY and the tokens (ATUALIZA_MASTODON_TOKEN, _GITHUB_TOKEN, _K8S_TOKEN,
+    # _PUSH_URL, VIGIA_CENTRAL_TOKEN when the file sets worker.vigia_central)
+    env_file: worker.env
     environment:
       ATUALIZA_CONFIG: /config/atualiza.yaml
       ATUALIZA_DB: postgres://atualiza:${ATUALIZA_DB_PASSWORD}@postgres:5432/atualiza?sslmode=disable
       ATUALIZA_DATA: /data      # upstream.json (the tag cache) and copies of the last round
-      ATUALIZA_WORKER_KEY: ${ATUALIZA_WORKER_KEY:?set ATUALIZA_WORKER_KEY in .env}
-      ATUALIZA_MASTODON_TOKEN: ${ATUALIZA_MASTODON_TOKEN:-}
-      ATUALIZA_GITHUB_TOKEN: ${ATUALIZA_GITHUB_TOKEN:-}
-      ATUALIZA_K8S_TOKEN: ${ATUALIZA_K8S_TOKEN:-}
-      ATUALIZA_PUSH_URL: ${ATUALIZA_PUSH_URL:-}
-      # the central platform's token (README > Central platform; worker.vigia_central in the file)
-      VIGIA_CENTRAL_TOKEN: ${VIGIA_CENTRAL_TOKEN:-}
     volumes:
       - ./data/worker:/data
       - ./config:/config:ro   # a directory, so a file replaced with mv is seen
-      - ./ssh:/ssh:ro         # the probe's key and known_hosts (source ssh)
+      - ./ssh:/ssh:ro         # the probe's key and known_hosts (source ssh); only read
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

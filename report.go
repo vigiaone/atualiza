@@ -10,7 +10,7 @@ package main
 // start in the worker, `atualiza report-all`, its keys in atualiza.yaml); nothing else calls it.
 // An installation that will never report removes it: delete this file and report_test.go, the
 // VigiaCentral line in workerYAML (config_settings.go), and worker.vigia_central in
-// examples/atualiza.yaml and VIGIA_CENTRAL_TOKEN in .env.example and docker-compose.yml. An existing
+// config.example.yaml and VIGIA_CENTRAL_TOKEN in worker.env.example and docker-compose.yml. An existing
 // PostgreSQL database keeps the goweb-report migration as applied, harmless (pgkit applies by
 // name and ignores names it no longer lists).
 

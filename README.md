@@ -75,7 +75,7 @@ The pages follow the system's light or dark setting:
 ## Adding and removing what is watched
 
 Most of it needs nothing: a new app in the Kubernetes repository or a new container on a host shows
-up in the next round. The rest is one entry in [`atualiza.yaml`](examples/atualiza.yaml):
+up in the next round. The rest is one entry in [`atualiza.yaml`](config.example.yaml):
 
 | You want to | Do this |
 |---|---|
@@ -107,8 +107,8 @@ read on every round from a JSON endpoint, like `json:https://tube.example.org/ap
 ## Install
 
 atualiza runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
-everything it needs: the page (`web`), the worker that runs the rounds, and PostgreSQL. Set aside
-half an hour. Step 2 happens in your sign-in provider's web interface.
+everything it needs: the page (`atualiza`), the worker that runs the
+rounds (`atualiza-worker`), and PostgreSQL. Set aside half an hour. Step 2 happens in your sign-in provider's web interface.
 
 ### 1. What you need
 
@@ -125,13 +125,16 @@ half an hour. Step 2 happens in your sign-in provider's web interface.
 
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/atualiza.git && cd atualiza
-cp .env.example .env                                     # the secrets only
-mkdir -p config ssh && cp examples/atualiza.yaml config/ # every setting and what to watch
+cp .env.example .env                  # compose's own: database passwords, port, image
+cp panel.env.example panel.env        # the page's secrets
+cp worker.env.example worker.env      # the worker's secrets
+mkdir -p config ssh && cp config.example.yaml config/atualiza.yaml   # every setting and what to watch
 ```
 
-Since 1.0 every setting is a key of `config/atualiza.yaml` (both containers read it) and `.env`
-holds only secrets; a setting left in the environment stops the start ([Settings](#settings)).
-Fill both as you go. Make each password with `openssl rand -hex 24`, and the worker's key with
+Since 1.0 every setting is a key of `config/atualiza.yaml` (both containers read it, mounted at
+`/config`), and the env files hold only secrets, each read by its own container: `panel.env` by
+the page (`atualiza`), `worker.env` by the worker (`atualiza-worker`); `.env` is compose's own.
+A setting left in the environment stops the start ([Settings](#settings)). Fill them as you go. Make each password with `openssl rand -hex 24`, and the worker's key with
 `openssl rand -hex 32`. The compose pulls the `latest` image; in production, pin the immutable
 `X.Y.Z-BUILD` tag with `ATUALIZA_IMAGE` in `.env` ([Versions](#versions)).
 
@@ -164,34 +167,36 @@ curl -F client_name=atualiza -F scopes=profile \
 ```
 
 3. Put the id in `panel.sign_in.client_id` and the instance in `panel.sign_in.mastodon.instance`,
-   and the secret in `.env` as `ATUALIZA_CLIENT_SECRET`. The token of each sign-in is revoked
+   and the secret in `panel.env` as `ATUALIZA_CLIENT_SECRET`. The token of each sign-in is revoked
    right after its username and role are read.
 
 **OpenID Connect** (`type: oidc`). Make a confidential client with the redirect URI
-`https://atualiza.example.org/auth/callback`; its id goes in `client_id`, its secret in `.env`
+`https://atualiza.example.org/auth/callback`; its id goes in `client_id`, its secret in `panel.env`
 (`ATUALIZA_CLIENT_SECRET`), the issuer in `oidc.issuer`, and have the provider send the user's
 groups in a claim (`oidc.roles_claim`, default `groups`). `roles` then names groups.
 
-**Local accounts** (`type: local`, as in the example). Set `ATUALIZA_AUTH_KEY` in `.env` (32+
+**Local accounts** (`type: local`, as in the example). Set `ATUALIZA_AUTH_KEY` in `panel.env` (32+
 characters, different from `ATUALIZA_SECRET`); `roles` is not used. After step 5:
 
 ```sh
-docker compose exec web /atualiza user add ana admin   # prints a random password once
-docker compose exec web /atualiza user list
-docker compose exec web /atualiza user disable ana
+docker compose exec atualiza /atualiza user add ana admin   # prints a random password once
+docker compose exec atualiza /atualiza user list
+docker compose exec atualiza /atualiza user disable ana
 ```
 
 Admins set up TOTP at their first sign-in (`local.totp_level` says who must; `off` for nobody).
 
 **Several providers** (local accounts and an OIDC provider, say): goweb's providers file, named
 by `panel.sign_in.providers_file` instead of `type`
-([goweb auth](https://gitlab.gutocarvalho.net/open/base/goweb)); each provider's
-`client_id_env`/`client_secret_env` name its variables in `.env`. A provider's `id` is kept in
+([goweb auth](https://gitlab.gutocarvalho.net/open/base/goweb)): copy
+[`auth.example.yaml`](auth.example.yaml) to `config/auth.yaml` and set
+`providers_file: /config/auth.yaml`. Each provider's `client_id_env`/`client_secret_env` name
+its variables in `panel.env`. A provider's `id` is kept in
 sessions and in the owner of the web tokens: never rename it.
 
 `atualiza user` reads the panel's sign-in from the same file (`type: local`, or the local
 provider of the providers file with its id, `users_file` and `totp_level`), so run it in the
-`web` container; without a local provider it refuses (those accounts live at the provider).
+`atualiza` container; without a local provider it refuses (those accounts live at the provider).
 
 ### 3. Messages and upstream tokens
 
@@ -199,7 +204,7 @@ All optional: without them atualiza works, with lower upstream limits and nothin
 **Channels** (Mastodon, Mattermost, e-mail, Slack, ntfy) and **credentials** (GitHub, Docker Hub,
 GitLab, Forgejo) are best set on the page after step 5, by an admin (*Settings → Notifications*,
 *Settings → Credentials*): the page seals them with the worker's key, so only the worker can
-read them. The tokens below can also go in `.env`, for the worker only.
+read them. The tokens below can also go in `worker.env`, for the worker only.
 
 **The bot account**, for Mastodon messages:
 1. Create the account (e.g. @atualiza) and mark it as a bot in *Preferences → Profile*. It needs
@@ -207,10 +212,10 @@ read them. The tokens below can also go in `.env`, for the worker only.
 2. Signed in as the bot, make an application in *Preferences → Development → New application*
    with the scope `write:statuses` only, and copy "Your access token".
 3. Use it in a Mastodon channel on the page, or in the file's `worker.mastodon` (`url`,
-   `notify_to`: who gets the DMs) with the token in `.env` as `ATUALIZA_MASTODON_TOKEN`.
+   `notify_to`: who gets the DMs) with the token in `worker.env` as `ATUALIZA_MASTODON_TOKEN`.
    "Import the environment's account" on the Notifications page turns that into a channel.
 
-| Token (variable in `.env`) | Scopes | Account | For | Required |
+| Token (variable in `worker.env`) | Scopes | Account | For | Required |
 |---|---|---|---|---|
 | Mastodon bot (`ATUALIZA_MASTODON_TOKEN` or a channel) | `write:statuses` | the bot account | the DMs | for Mastodon messages |
 | GitHub (`ATUALIZA_GITHUB_TOKEN` or Credentials) | none (a classic token with no scope, or a fine-grained one with public read) | any GitHub account | GitHub releases and ghcr.io images: 5000 requests an hour instead of 60 | no, recommended |
@@ -258,7 +263,7 @@ first rounds work:
   `worker.ssh.key_file: /ssh/id_ed25519` and `known_hosts_file: /ssh/known_hosts`. The hosts go
   in `targets`.
 - **`k8s`**: one directory per app (`<app>/deployment.yaml`) in a GitLab repository:
-  `worker.k8s.gitlab` and `project`, and `ATUALIZA_K8S_TOKEN` in `.env` if it is private. No
+  `worker.k8s.gitlab` and `project`, and `ATUALIZA_K8S_TOKEN` in `worker.env` if it is private. No
   cluster credentials: the manifests are read from the repository.
 
 `rules` and `skip` apply to every source ([Adding and removing what is watched](#adding-and-removing-what-is-watched)).
@@ -267,8 +272,8 @@ first rounds work:
 
 ```sh
 docker compose up -d
-docker compose logs web       # "config: /config/atualiza.yaml (...), sets ...", "atualiza X serving on :8080"
-docker compose logs worker    # "atualiza X worker started", then "queued round for ..." and the round's
+docker compose logs atualiza          # "config: /config/atualiza.yaml (...), sets ...", "atualiza X serving on :8080"
+docker compose logs atualiza-worker   # "atualiza X worker started", then "queued round for ..." and the round's
                               # summary: "N images, N behind, N new"
 curl -s http://127.0.0.1:8080/healthz    # ok
 ```
@@ -283,7 +288,7 @@ from (with the published port, the compose network's gateway, e.g. `172.16.0.0/1
 1. Sign in, and check the report and *Settings → Sources*.
 2. As an admin, add a notification channel and credentials (step 3), and press *Test*.
 3. Make your first API token on **API** in the menu (`/api-docs`), or one for a service:
-   `docker compose exec web /atualiza token add <name>` ([API](#api)).
+   `docker compose exec atualiza /atualiza token add <name>` ([API](#api)).
 
 ### Upgrading
 
@@ -299,7 +304,7 @@ the file*.
 
 ### Settings
 
-Every setting is a key of [`atualiza.yaml`](examples/atualiza.yaml) (the example sets or shows
+Every setting is a key of [`atualiza.yaml`](config.example.yaml) (the example sets or shows
 each one, commented), named by `ATUALIZA_CONFIG` and read by both containers: top-level keys are
 for both, `worker:` for the worker, `panel:` for the page ([decision 0007](docs/decisions/0007-settings-in-yaml.md)).
 Unknown keys are refused, and an error names the key, never the value. Each key stands for the
@@ -363,8 +368,12 @@ after.
 ### Other ways to run
 
 **Without compose.** The same image twice, sharing the database and the file's directory
-(mounted read-only in both, a directory so a file replaced with `mv` is seen): `worker` (with
-`--stop-timeout 600`, the secrets and the SSH key) and `serve` (read-only, `--cap-drop ALL`,
+(mounted read-only in both, a directory so a file replaced with `mv` is seen). With decision 0004
+of go-app-template's names: `/etc/atualiza/config` (`atualiza.yaml`, `auth.yaml`) at `/config`
+in both, `ATUALIZA_CONFIG=/config/atualiza.yaml`; the secrets in `/etc/atualiza/panel.env` and
+`/etc/atualiza/worker.env`; the probe's key and `known_hosts` in `/etc/atualiza/ssh`, at `/ssh`
+read-only in the worker only. Containers `atualiza-worker` `worker` (with
+`--stop-timeout 600`, the secrets and the SSH key) and `atualiza` `serve` (read-only, `--cap-drop ALL`,
 `--health-cmd "/atualiza serve -healthcheck"`, a volume for `ATUALIZA_AUDIT_DIR`). Without
 `ATUALIZA_DB` both use a SQLite file in `/data`, which they must then share; SQLite stays
 supported for a small install (decision 0002).
@@ -378,7 +387,7 @@ mounts.
 
 ```sh
 go build -o atualiza .
-ATUALIZA_CONFIG=examples/atualiza.yaml ATUALIZA_DATA=./data ./atualiza -dry-run -table
+ATUALIZA_CONFIG=config.example.yaml ATUALIZA_DATA=./data ./atualiza -dry-run -table
 ```
 
 One round from the command line still works (`atualiza`, no command): `-dry-run` prints the
@@ -408,10 +417,10 @@ There are two kinds of token:
   any lifetime and the write scopes. It shows in the log as `token:<name>`:
 
 ```sh
-docker compose exec web /atualiza token add dashboard --days 365          # reads only
-docker compose exec web /atualiza token add mcp --days 90 --scope read --scope monitors:write --scope runs:write
-docker compose exec web /atualiza token list
-docker compose exec web /atualiza token revoke <id>
+docker compose exec atualiza /atualiza token add dashboard --days 365          # reads only
+docker compose exec atualiza /atualiza token add mcp --days 90 --scope read --scope monitors:write --scope runs:write
+docker compose exec atualiza /atualiza token list
+docker compose exec atualiza /atualiza token revoke <id>
 ```
 
 `token add` prints the token once: put it straight into your vault. Tokens live in
@@ -613,10 +622,10 @@ worker:
     instance_name: atualiza (main)     # how the platform names it (default: the container's host name)
 ```
 
-and the installation's token, from the platform, in `.env` as `VIGIA_CENTRAL_TOKEN`
+and the installation's token, from the platform, in `worker.env` as `VIGIA_CENTRAL_TOKEN`
 (`docker-compose.yml` gives it to the worker only). Run `docker compose up -d`; the worker logs
 `reporting to <URL>`. Then
-`docker compose exec worker /atualiza report-all` queues the last round now.
+`docker compose exec atualiza-worker /atualiza report-all` queues the last round now.
 
 ## Architecture
 

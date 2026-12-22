@@ -391,9 +391,9 @@ func TestEveryVariableIsAKeyOrEnvOnly(t *testing.T) {
 	}
 }
 
-// examples/atualiza.yaml names every key, and what it sets loads for both processes.
+// config.example.yaml names every key, and what it sets loads for both processes.
 func TestExampleSetsEveryKey(t *testing.T) {
-	b, err := os.ReadFile("examples/atualiza.yaml")
+	b, err := os.ReadFile("config.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,10 +402,10 @@ func TestExampleSetsEveryKey(t *testing.T) {
 		parts := strings.Split(k.key, ".")
 		leaf := parts[len(parts)-1]
 		if !regexp.MustCompile(`(?m)^\s*(#\s*)?` + regexp.QuoteMeta(leaf) + `:`).MatchString(text) {
-			t.Errorf("examples/atualiza.yaml lacks %s", k.key)
+			t.Errorf("config.example.yaml lacks %s", k.key)
 		}
 	}
-	l, err := parseFile("examples/atualiza.yaml", b)
+	l, err := parseFile("config.example.yaml", b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,5 +509,53 @@ func TestWorkerSettingsWaitForRestart(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "restart to apply worker.report") {
 		t.Fatalf("log: %s", logs.String())
+	}
+}
+
+// auth.example.yaml is goweb's providers file as the README tells people to copy it: with
+// config.example.yaml pointing panel.sign_in.providers_file at it (decision 0004:
+// /config/auth.yaml), the panel loads both providers, their secrets from the variables the file
+// names.
+func TestAuthExampleLoads(t *testing.T) {
+	dir := t.TempDir()
+	a, err := os.ReadFile("auth.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	providers := filepath.Join(dir, "auth.yaml")
+	if err := os.WriteFile(providers, []byte(strings.Replace(string(a), "/audit/", dir+"/", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := os.ReadFile("config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(c)
+	if !strings.Contains(text, "# providers_file: /config/auth.yaml") {
+		t.Fatal("config.example.yaml does not show providers_file: /config/auth.yaml")
+	}
+	// the example's sign_in, swapped for the providers file
+	start := strings.Index(text, "  sign_in:")
+	end := strings.Index(text, "\ntargets:")
+	if start < 0 || end < start {
+		t.Fatal("config.example.yaml: no panel.sign_in before targets")
+	}
+	text = text[:start] + "  sign_in:\n    providers_file: " + providers + "\n" + text[end:]
+	l, err := parseFile("config.yaml", []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := mapEnv(map[string]string{"ATUALIZA_SECRET": fakeSecret, "ATUALIZA_AUTH_KEY": fakeAuthKey,
+		"ATUALIZA_LOGIN_CLIENT_ID": "fake-client-id", "ATUALIZA_LOGIN_CLIENT_SECRET": "fake-client-secret"})
+	got, err := l.panel(env)
+	if err != nil {
+		t.Fatalf("the providers example does not load: %v", err)
+	}
+	if len(got.auth.Providers) != 2 {
+		t.Fatalf("providers: %d, want 2", len(got.auth.Providers))
+	}
+	o, ok := got.auth.Providers[1].(*auth.OIDC)
+	if !ok || o.ClientID != "fake-client-id" || o.ClientSecret != "fake-client-secret" {
+		t.Fatal("the sso provider's client is not the one its variables name")
 	}
 }
