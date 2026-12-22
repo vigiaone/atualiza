@@ -28,6 +28,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
 
@@ -119,6 +120,7 @@ func localProvider(ac auth.Config) (*auth.Local, bool) {
 }
 
 type server struct {
+	probes   *probe.Probes // /livez, /readyz and the stop
 	cfg      webConfig
 	st       *Store
 	client   *http.Client
@@ -171,6 +173,8 @@ func newServerOn(cfg webConfig, st *Store) (*server, error) {
 		log.Printf("%s", did)
 	}
 	s := &server{cfg: cfg, st: st, client: &http.Client{Timeout: 15 * time.Second}, audit: a, tmpl: t}
+	s.probes = probe.New()
+	s.probes.Check("database", st.db.PingContext)
 	if s.cfg.family == "" {
 		s.cfg.family = "bolha"
 	}
@@ -204,7 +208,8 @@ func newServerOn(cfg webConfig, st *Store) (*server, error) {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	s.probes.Register(mux)                      // /livez and /readyz
+	mux.Handle("GET /healthz", s.probes.Live()) // docker's healthcheck and Uptime Kuma
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("User-agent: *\nDisallow: /\n"))
@@ -560,20 +565,12 @@ func serve() error {
 	defer stop()
 	go pc.rl.Run(ctx, configEvery, func(l *loadedFile) { s.applyConfig(pc, l) },
 		func(err error) { log.Printf("config: %s refused, keeping the one in force: %v", path, err) })
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			log.Printf("shutdown: %v", err)
-		}
-	}()
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		st.Close()
 		return err
 	}
 	log.Printf("atualiza %s serving on %s", version, cfg.listen)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := s.probes.Serve(ctx, srv); err != nil {
 		return err
 	}
 	return s.st.Close()

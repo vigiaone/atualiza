@@ -277,6 +277,7 @@ docker compose logs atualiza          # "config: /config/atualiza.yaml (...), se
 docker compose logs atualiza-worker   # "atualiza X worker started", then "queued round for ..." and the round's
                               # summary: "N images, N behind, N new"
 curl -s http://127.0.0.1:8080/healthz    # ok
+curl -s http://127.0.0.1:8080/readyz     # "not ready" while the database is down
 ```
 
 The worker runs its first round at once, then every hour at :47, and the report at
