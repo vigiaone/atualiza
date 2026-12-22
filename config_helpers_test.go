@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // fileFromEnv writes the settings of 0.x's variables (as getenv holds them) as atualiza.yaml,
