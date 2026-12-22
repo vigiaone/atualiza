@@ -27,10 +27,13 @@ const (
 
 type worker struct {
 	cfg  *config
-	conf *confkit.Reloader[*Files] // atualiza.yaml, read again when it changes; nil without ATUALIZA_CONFIG
-	st   *Store
-	key  *seal.Key // opens what the page sealed; nil = nothing can be saved there
-	now  func() time.Time
+	conf *confkit.Reloader[*loadedFile] // atualiza.yaml, read again each tick (nil in some tests)
+	// started is the file's settings the worker was built from: a reload that changes them
+	// says they wait for a restart
+	started fileSettings
+	st      *Store
+	key     *seal.Key // opens what the page sealed; nil = nothing can be saved there
+	now     func() time.Time
 	// credClient checks credentials (tests point it at fakes); nil = public addresses only
 	credClient *http.Client
 }
@@ -46,24 +49,30 @@ func runWorker(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	c, err := loadConfig()
+	path, err := configPath()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	st, err := storeFor(c, false)
+	// the database first: the file's last good copy lives there
+	st, err := openWorkerStore(env("ATUALIZA_DATA", "/data"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	defer st.Close()
-	if c.reportDay >= 0 {
-		log.Printf("ATUALIZA_REPORT names a weekday: the worker's report is daily (change it on the Schedule page)")
-	}
-	w := &worker{cfg: c, st: st, now: time.Now}
-	if err := w.openConfig(); err != nil {
+	w := &worker{st: st, now: time.Now}
+	if err := w.openConfig(path); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
+	}
+	c := w.cfg
+	if err := st.importOnce(c); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if c.reportDay >= 0 {
+		log.Printf("worker.report names a weekday: the worker's report is daily (change it on the Schedule page)")
 	}
 	if k := os.Getenv("ATUALIZA_WORKER_KEY"); k != "" {
 		if w.key, err = seal.ParsePrivate(k); err != nil {
@@ -92,30 +101,33 @@ func runWorker(args []string) int {
 	return 0
 }
 
-// openConfig loads atualiza.yaml (ATUALIZA_CONFIG) for the worker, which reads it again each
-// tick. The last good copy is kept in the database: a restart on a broken file starts on it.
-func (w *worker) openConfig() error {
-	path := w.cfg.configFile
-	if path == "" {
-		return nil
-	}
-	conf, err := confkit.NewReloader(path, confkit.Options{LastGood: w.st.LastGood()}, func(b []byte) (*Files, error) {
-		return ParseConfigFile(path, b)
+// openConfig loads atualiza.yaml for the worker, which reads it again each tick, and builds
+// w.cfg from it. The last good copy is kept in the database: a restart on a broken file starts
+// on it.
+func (w *worker) openConfig(path string) error {
+	conf, err := confkit.NewReloader(path, confkit.Options{LastGood: w.st.LastGood()}, func(b []byte) (*loadedFile, error) {
+		l, err := parseFile(path, b)
+		if err != nil {
+			return nil, err
+		}
+		_, err = l.worker(os.Getenv)
+		return l, err
 	})
 	if err != nil {
+		return fmt.Errorf("ATUALIZA_CONFIG %s: %v", path, err)
+	}
+	l, status := conf.Current()
+	c, err := l.worker(os.Getenv)
+	if err != nil { // the reloader accepted it a moment ago: only a racing environment gets here
 		return err
 	}
-	var status confkit.Status
-	w.conf = conf
-	w.cfg.loaded, status = conf.Current()
-	if status.FromLastGood {
-		log.Printf("config %s refused, started on the last good copy: %v", path, status.Err)
-	}
+	w.conf, w.cfg, w.started = conf, c, l.set
+	startLog(path, status, l.set, "worker")
 	return nil
 }
 
-// defaultSchedule is the cron's: a round every hour at :47, the report at ATUALIZA_REPORT's
-// hour, in ATUALIZA_TIMEZONE. Written on the first tick; afterwards the page changes it.
+// defaultSchedule is the cron's: a round every hour at :47, the report at worker.report's
+// hour, in timezone. Written on the first tick; afterwards the page changes it.
 func defaultSchedule(c *config) jobs.Schedule {
 	return jobs.Schedule{EveryHours: 1, Minute: 47, Daily: !c.noReport, DailyHour: c.reportHour, TZ: c.loc.String()}
 }

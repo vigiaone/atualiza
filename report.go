@@ -2,15 +2,15 @@ package main
 
 // Reporting to a central platform (vigia.one; goweb/report, decision 0005 and its 2026-12-21
 // note): after each real round the worker queues the round as the panel shows it
-// (report.AtualizaRound, one key, each round replacing the one before) and sends it. Settings
-// by environment, as every other setting: ATUALIZA_VIGIA_CENTRAL_URL and
-// ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV (the name of the variable with the token, VIGIA_CENTRAL_*).
-// Queueing never blocks a round: an error is logged.
+// (report.AtualizaRound, one key, each round replacing the one before) and sends it. Settings in
+// atualiza.yaml, worker.vigia_central: url, token_env (the name of the variable with the token,
+// VIGIA_CENTRAL_*) and instance_name. Queueing never blocks a round: an error is logged.
 //
 // Everything about it is in this file. It plugs in through init below (its queue table, its
-// start in the worker, `atualiza report-all`); nothing else calls it. An installation that will
-// never report removes it: delete this file and report_test.go, and the ATUALIZA_VIGIA_CENTRAL_*
-// lines in .env.example and the worker's environment in docker-compose.yml. An existing
+// start in the worker, `atualiza report-all`, its keys in atualiza.yaml); nothing else calls it.
+// An installation that will never report removes it: delete this file and report_test.go, the
+// VigiaCentral line in workerYAML (config_settings.go), and worker.vigia_central in
+// examples/atualiza.yaml and VIGIA_CENTRAL_TOKEN in .env.example and docker-compose.yml. An existing
 // PostgreSQL database keeps the goweb-report migration as applied, harmless (pgkit applies by
 // name and ignores names it no longer lists).
 
@@ -33,6 +33,11 @@ func init() {
 	optionalSQLite = append(optionalSQLite, report.Schema)
 	optionalPG = append(optionalPG, report.PostgresMigrations...)
 	workerStarts = append(workerStarts, startReporting)
+	fileKeys = append(fileKeys,
+		fileKey{key: "worker.vigia_central.url", env: "ATUALIZA_VIGIA_CENTRAL_URL"},
+		fileKey{key: "worker.vigia_central.token_env", env: "ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV"},
+		fileKey{key: "worker.vigia_central.instance_name", env: "ATUALIZA_INSTANCE_NAME"})
+	fileHooks = append(fileHooks, centralKeys)
 	commands["report-all"] = command{usage: "report-all   (queue the last round for the central platform)",
 		run: func(_ []string, out, errw io.Writer) int { return reportNow(out, errw) }}
 }
@@ -41,7 +46,7 @@ func init() {
 // `worker -once` after its tick). A bad setting stops only the reporting: the panel and the
 // messages go on; the platform waits for a fixed setting.
 func startReporting(ctx context.Context, w *worker, once bool) func(context.Context) {
-	rep, err := newReporter(w.st, os.Getenv)
+	rep, err := newReporter(w.st, w.cfg.getenv)
 	if err != nil {
 		log.Printf("vigia central: %v; not reporting", err)
 		return nil
@@ -61,13 +66,33 @@ func startReporting(ctx context.Context, w *worker, once bool) func(context.Cont
 	return nil
 }
 
-// centralSettings reads the two variables (zero: reporting off).
+// centralKeys reads worker.vigia_central: the URL and the variable with the token, checked as
+// goweb's report.Settings does; that variable must start with VIGIA_CENTRAL_ and no other key
+// may name it.
+func centralKeys(y *configYAML, p *fileParser) {
+	if y.Worker == nil || y.Worker.VigiaCentral == nil {
+		return
+	}
+	v := y.Worker.VigiaCentral
+	p.str("worker.vigia_central.url", v.URL)
+	p.str("worker.vigia_central.instance_name", v.InstanceName)
+	if v.TokenEnv != nil {
+		p.named("worker.vigia_central.token_env", strings.TrimSpace(*v.TokenEnv))
+		p.str("worker.vigia_central.token_env", v.TokenEnv)
+	}
+	s := report.Settings{URL: p.f.set["worker.vigia_central.url"], TokenEnv: p.f.set["worker.vigia_central.token_env"]}
+	if err := s.Check(centralWhere); err != nil {
+		p.errs = append(p.errs, err)
+	}
+}
+
+// centralSettings reads the two settings (zero: reporting off).
 func centralSettings(getenv func(string) string) report.Settings {
 	return report.Settings{URL: strings.TrimSpace(getenv("ATUALIZA_VIGIA_CENTRAL_URL")),
 		TokenEnv: strings.TrimSpace(getenv("ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV"))}
 }
 
-const centralWhere = "ATUALIZA_VIGIA_CENTRAL"
+const centralWhere = "worker.vigia_central"
 
 // The platform's limits (vigia-one checks them again): over them, lines are cut, not refused.
 const (
@@ -178,17 +203,13 @@ func newReporter(st *Store, getenv func(string) string) (*report.Reporter, error
 // reportNow is `atualiza report-all`: queue the last round for the platform now (the worker sends
 // it). For the first time an installation reports, or after the platform lost its data.
 func reportNow(out, errw io.Writer) int {
-	if !centralSettings(os.Getenv).Enabled() {
-		fmt.Fprintln(errw, "report: no central platform set (ATUALIZA_VIGIA_CENTRAL_URL)")
-		return 2
-	}
-	if err := centralSettings(os.Getenv).Check(centralWhere); err != nil {
-		fmt.Fprintln(errw, err)
-		return 2
-	}
 	c, err := loadConfig()
 	if err != nil {
 		fmt.Fprintln(errw, err)
+		return 2
+	}
+	if !centralSettings(c.getenv).Enabled() {
+		fmt.Fprintln(errw, "report: no central platform set (worker.vigia_central.url)")
 		return 2
 	}
 	st, err := storeFor(c, false)

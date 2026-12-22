@@ -1,0 +1,45 @@
+# The settings sections of production's atualiza.yaml for 1.0 (kuma: atualiza-worker and
+# atualiza-web-gcn), built from the variables of infra-config atualiza/setup.sh and
+# web-gcn-setup.sh at 0.16.3. TestProductionWorkerSame016 and TestProductionPanelSame016 load
+# it and compare with what 0.16.3 built from those variables. Secrets are not here: they stay
+# in the environment under their own names.
+lang: pt
+timezone: America/Sao_Paulo
+
+worker:
+  sources: [k8s, ssh, watch]
+  report: daily 9
+  report_url: https://atualiza.gutocarvalho.net
+  monitors_file: /web/monitors.json
+  k8s:
+    gitlab: https://gitlab.gutocarvalho.net
+    project: open/gcn/k8s-config
+  ssh:
+    key_file: /config/id_ed25519
+    known_hosts_file: /config/known_hosts
+  mastodon:
+    url: https://bolha.us
+    notify_to: [gutocarvalho]
+  vigia_central:
+    url: https://app.vigia.one
+    token_env: VIGIA_CENTRAL_TOKEN
+    instance_name: atualiza (kuma)
+
+panel:
+  base_url: https://atualiza.gutocarvalho.net
+  family: gcn
+  site: gutocarvalho.net
+  site_url: https://gutocarvalho.net
+  monitors_file: /monitors/monitors.json
+  trusted_proxies: [172.31.250.0/24]
+  sign_in:
+    providers_file: /auth/auth.yaml
+
+targets:
+  - name: kuma
+    address: 127.0.0.1:44400
+    user: atualiza
+rules:
+  - pattern: ghcr.io/techarohq/anubis
+    kind: github
+    target: TecharoHQ/anubis

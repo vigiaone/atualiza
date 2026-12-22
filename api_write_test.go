@@ -48,7 +48,7 @@ func monitorOf(t *testing.T, v map[string]any) map[string]any {
 // the page's checks, the file's entries locked, JSON addresses whole only for writers.
 func TestAPIWrites(t *testing.T) {
 	ts, _, dir := webServer(t, "Sábios")
-	tk, _ := apiTokens(dir)
+	tk, _ := apiTokens(dir, "")
 	mk := func(name string, scopes ...string) string {
 		v, _, err := tk.CreateScoped(name, "test", 0, scopes)
 		if err != nil {

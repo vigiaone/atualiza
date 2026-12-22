@@ -373,19 +373,35 @@ func storeFor(c *config, dry bool) (*Store, error) {
 		}
 		return st, nil
 	}
-	// the data directory holds the cache and the copies for old pages even on PostgreSQL
-	if err := os.MkdirAll(c.dataDir, 0o750); err != nil {
-		return nil, err
-	}
-	st, err := openStore(path, false)
+	st, err := openWorkerStore(c.dataDir)
 	if err != nil {
 		return nil, err
 	}
-	if did, err := st.importFiles(c.dataDir, c.monitorsFile); err != nil {
+	if err := st.importOnce(c); err != nil {
 		st.Close()
 		return nil, err
-	} else if did != "" {
-		log.Printf("%s", did)
 	}
 	return st, nil
+}
+
+// openWorkerStore opens the database of the data directory (ATUALIZA_DATA, or ATUALIZA_DB) for
+// writing. The worker opens it before reading atualiza.yaml: the file's last good copy is there.
+func openWorkerStore(dataDir string) (*Store, error) {
+	// the data directory holds the cache and the copies for old pages even on PostgreSQL
+	if err := os.MkdirAll(dataDir, 0o750); err != nil {
+		return nil, err
+	}
+	return openStore(dbPath(dataDir), false)
+}
+
+// importOnce brings the files of 0.4 in (once, whoever is first: worker or page).
+func (s *Store) importOnce(c *config) error {
+	did, err := s.importFiles(c.dataDir, c.monitorsFile)
+	if err != nil {
+		return err
+	}
+	if did != "" {
+		log.Printf("%s", did)
+	}
+	return nil
 }

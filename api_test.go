@@ -56,7 +56,7 @@ func TestAPIContract(t *testing.T) {
 
 func TestAPIReads(t *testing.T) {
 	ts, _, dir := webServer(t, "Sábios")
-	tk, _ := apiTokens(dir)
+	tk, _ := apiTokens(dir, "")
 	tok, _, err := tk.Create("cve-watch", "test", 0)
 	if err != nil {
 		t.Fatal(err)

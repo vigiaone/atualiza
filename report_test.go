@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -161,6 +162,7 @@ func TestReportingPlugsIn(t *testing.T) {
 	}
 	c := worldConfig(w, testDir(t))
 	c.noReport = true
+	c.getenv = os.Getenv // the variables above stand for the file's view here
 	st, err := storeFor(c, false)
 	if err != nil {
 		t.Fatal(err)

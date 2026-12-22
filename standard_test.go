@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,7 +54,7 @@ func standardServer(t *testing.T, env ...string) (*httptest.Server, *server) {
 	for i := 0; i+1 < len(env); i += 2 {
 		t.Setenv(env[i], env[i+1])
 	}
-	cfg, err := loadWebConfig()
+	cfg, err := loadWebConfigFrom(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +202,7 @@ func TestFamily(t *testing.T) {
 		}
 	}
 	t.Setenv("ATUALIZA_FAMILY", "blue")
-	if _, err := loadWebConfig(); err == nil || !strings.Contains(err.Error(), "ATUALIZA_FAMILY") {
+	if _, err := loadWebConfigFrom(os.Getenv); err == nil || !strings.Contains(err.Error(), "ATUALIZA_FAMILY") {
 		t.Errorf("family blue: %v", err)
 	}
 }

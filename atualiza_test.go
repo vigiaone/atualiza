@@ -357,20 +357,20 @@ func TestLoadConfig(t *testing.T) {
 	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s", "ATUALIZA_K8S_GITLAB": "https://g", "ATUALIZA_K8S_PROJECT": "a/b", "ATUALIZA_REPORT": "friday 8", "ATUALIZA_LANG": "pt"} {
 		t.Setenv(k, v)
 	}
-	c, err := loadConfig()
+	c, err := loadConfigFrom(os.Getenv)
 	if err != nil || c.reportDay != int(time.Friday) || c.reportHour != 8 || c.lang != "pt" || c.cacheTTL != 6*time.Hour {
 		t.Fatalf("%v %+v", err, c)
 	}
 	for k, v := range map[string]string{"ATUALIZA_SOURCES": "k8s nope", "ATUALIZA_REPORT": "someday 9", "ATUALIZA_LANG": "xx", "ATUALIZA_UPSTREAM_TTL": "soon"} {
 		t.Run(k, func(t *testing.T) {
 			t.Setenv(k, v)
-			if _, err := loadConfig(); err == nil {
+			if _, err := loadConfigFrom(os.Getenv); err == nil {
 				t.Errorf("%s=%s should fail", k, v)
 			}
 		})
 	}
 	t.Setenv("ATUALIZA_SOURCES", "ssh")
-	if _, err := loadConfig(); err == nil {
+	if _, err := loadConfigFrom(os.Getenv); err == nil {
 		t.Error("ssh without key/targets should fail")
 	}
 }
@@ -412,9 +412,13 @@ func TestWatchAndIgnore(t *testing.T) {
 	os.WriteFile(wf, []byte(fmt.Sprintf("peertube json:%s/api/v1/config#serverVersion github Chocobozzz/PeerTube\nmastodon json:%s/api/v1/config#nested.v github mastodon/mastodon\nbroken json:%s/nope#x github a/b\n", es.URL, es.URL, es.URL)), 0o600)
 	rf := filepath.Join(dir, "rules")
 	os.WriteFile(rf, []byte("ghcr.io/acme/* ignore\n"), 0o600)
+	lists, err := loadTextFiles(rf, wf, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := &config{
 		sources: map[string]bool{"k8s": true, "watch": true}, dataDir: dir, lang: "en", loc: time.UTC, noReport: true,
-		k8sGitLab: w.srv.URL, k8sProject: "group/k8s-config", k8sRef: "main", k8sPath: "apps", watchFile: wf, rulesFile: rf,
+		k8sGitLab: w.srv.URL, k8sProject: "group/k8s-config", k8sRef: "main", k8sPath: "apps", loaded: lists,
 		mastoURL: w.srv.URL, mastoToken: "bot-token", notifyTo: "guto",
 	}
 	upstreamBases = func(u *Upstream) { u.Hub, u.GitHub = w.srv.URL, es.URL }

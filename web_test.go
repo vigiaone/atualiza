@@ -278,7 +278,7 @@ func TestWebLocalAccounts(t *testing.T) {
 	if err := auth.RunCLI(l.Store, []string{"add", "ana", "viewer", "--password-stdin"}, strings.NewReader("a good long password\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := loadWebConfig()
+	cfg, err := loadWebConfigFrom(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}

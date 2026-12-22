@@ -2,16 +2,34 @@ package main
 
 import (
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/creds"
 	"gitlab.gutocarvalho.net/open/base/goweb/notify"
 	"gitlab.gutocarvalho.net/open/base/goweb/seal"
 )
+
+// publishLists plays the worker: it publishes the lists of its file for the page.
+func publishLists(t *testing.T, dir string, rules, watch []string) {
+	t.Helper()
+	st, err := openStore(dbPath(dir), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if rules == nil {
+		rules = []string{}
+	}
+	if watch == nil {
+		watch = []string{}
+	}
+	if err := st.putJSON(st.db, "files_seen", filesSeen{Path: "/conf/atualiza.yaml", Rules: rules, Watch: watch, SeenAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // publishKey plays the worker: it publishes its public key in the database.
 func publishKey(t *testing.T, dir string) *seal.Key {
@@ -29,7 +47,7 @@ func publishKey(t *testing.T, dir string) *seal.Key {
 
 func TestCredentialsPage(t *testing.T) {
 	ts, dir, _ := monitorsServer(t)
-	os.WriteFile(filepath.Join(dir, "rules"), []byte("git.example/x   gitlab   https://git.example|g/x\n"), 0o600)
+	publishLists(t, dir, []string{"git.example/x gitlab https://git.example|g/x"}, nil)
 	vi, ad := signedIn(t, ts, "vi"), signedIn(t, ts, "ad")
 	if _, body := get(t, ad, ts.URL+"/settings/credentials"); !strings.Contains(body, "has not published its key") || !strings.Contains(body, "git.example") {
 		t.Fatal("no key warning or no host slot")

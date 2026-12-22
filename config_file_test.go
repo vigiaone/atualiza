@@ -95,36 +95,28 @@ func TestConfigFileRefusals(t *testing.T) {
 	}
 }
 
-func TestConfigEnvExclusive(t *testing.T) {
-	t.Setenv("ATUALIZA_CONFIG", "/etc/atualiza/conf/atualiza.yaml")
-	t.Setenv("ATUALIZA_RULES", "/etc/atualiza/rules")
-	t.Setenv("ATUALIZA_SOURCES", "watch")
-	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "unset ATUALIZA_RULES") {
-		t.Fatalf("both set: %v", err)
-	}
-}
-
 // The worker keeps the YAML it accepted: a broken file is refused (the lists in force stay),
 // a restart on it starts on the last good copy, and a round never marks the file's rules as
 // web ones (credentials still serve them).
 func TestWorkerConfigReload(t *testing.T) {
 	dir := testDir(t)
 	p := filepath.Join(dir, "atualiza.yaml")
-	good := "rules:\n  - {pattern: nginx, kind: hub, target: library/nginx}\nwatch:\n  - {name: pmg, current: 8.2.1, kind: github, target: proxmox/pmg-api}\n"
+	good := "worker: {sources: [watch]}\nrules:\n  - {pattern: nginx, kind: hub, target: library/nginx}\nwatch:\n  - {name: pmg, current: 8.2.1, kind: github, target: proxmox/pmg-api}\n"
 	if err := os.WriteFile(p, []byte(good), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := &config{sources: map[string]bool{}, dataDir: dir, lang: "en", loc: time.UTC, configFile: p}
-	st, err := storeFor(c, false)
+	t.Setenv("ATUALIZA_DATA", dir)
+	st, err := openWorkerStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
 	now := time.Date(2026, 12, 17, 14, 0, 0, 0, time.UTC)
-	wk := &worker{cfg: c, st: st, now: func() time.Time { return now }}
-	if err := wk.openConfig(); err != nil {
+	wk := &worker{st: st, now: func() time.Time { return now }}
+	if err := wk.openConfig(p); err != nil {
 		t.Fatal(err)
 	}
+	c := wk.cfg
 	if len(c.loaded.Rules) != 1 {
 		t.Fatalf("loaded: %+v", c.loaded)
 	}
@@ -164,11 +156,11 @@ func TestWorkerConfigReload(t *testing.T) {
 		t.Fatalf("refusal not published: %+v", seen)
 	}
 	// a restart on the broken file starts on the last good copy
-	c2 := &config{sources: map[string]bool{}, dataDir: dir, lang: "en", loc: time.UTC, configFile: p}
-	wk2 := &worker{cfg: c2, st: st, now: wk.now}
-	if err := wk2.openConfig(); err != nil {
+	wk2 := &worker{st: st, now: wk.now}
+	if err := wk2.openConfig(p); err != nil {
 		t.Fatalf("restart on a broken file: %v", err)
 	}
+	c2 := wk2.cfg
 	if len(c2.loaded.Rules) != 1 || c2.loaded.Rules[0].Target != "library/nginx" {
 		t.Fatalf("last good: %+v", c2.loaded)
 	}

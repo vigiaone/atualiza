@@ -87,10 +87,10 @@ up in the next round. The rest is one entry in [`atualiza.yaml`](examples/atuali
 | compare your own build of someone else's app | a rule with `kind: build`, `build: github`, `target: owner/repo` |
 | watch a chart installed by a HelmChart (RKE2/k3s) | `pattern: helm/<chart>`, `kind: helm`, `target: https://charts.example.org\|<chart>` (or a GitHub repo whose tags are the chart's versions) |
 
-The YAML holds four lists, `targets`, `skip`, `rules` and `watch` (each entry may carry a
-`note`). Patterns ending in `*` match a prefix; the first matching rule wins. The same lists also
-work as three text files ([`examples/`](examples/): `rules`, `watch`, `targets`; decision 0003).
-Turn existing files into one and check it with:
+The YAML holds the settings ([Settings](#settings)) and four lists, `targets`, `skip`, `rules` and
+`watch` (each entry may carry a `note`). Patterns ending in `*` match a prefix; the first matching
+rule wins. Before 0.12 the lists were three text files ([`examples/`](examples/): `rules`, `watch`,
+`targets`); turn them into the YAML's lists and check the file with:
 
 ```sh
 atualiza config import -rules rules -watch watch -targets targets > atualiza.yaml
@@ -98,7 +98,8 @@ atualiza config check atualiza.yaml
 ```
 
 The worker reads the file again when it changes and takes it only if it loads; replace it
-atomically (write a temporary file, then `mv`). Secrets never go in it.
+atomically (write a temporary file, then `mv`). Secrets never go in it: they stay in the
+environment ([Settings](#settings)).
 
 The watch list takes the current version either written down (update it when you upgrade) or
 read on every round from a JSON endpoint, like `json:https://tube.example.org/api/v1/config#serverVersion`.
@@ -124,18 +125,20 @@ half an hour. Step 2 happens in your sign-in provider's web interface.
 
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/atualiza.git && cd atualiza
-cp .env.example .env                                     # every setting, commented
-mkdir -p config && cp examples/atualiza.yaml config/     # what to watch: step 4
+cp .env.example .env                                     # the secrets only
+mkdir -p config ssh && cp examples/atualiza.yaml config/ # every setting and what to watch
 ```
 
-Fill `.env` as you go. Make each password with `openssl rand -hex 24`, and the worker's key
-with `openssl rand -hex 32`. The compose pulls the `latest` image; in production, pin the
-immutable `X.Y.Z-BUILD` tag with `ATUALIZA_IMAGE` ([Versions](#versions)).
+Since 1.0 every setting is a key of `config/atualiza.yaml` (both containers read it) and `.env`
+holds only secrets; a setting left in the environment stops the start ([Settings](#settings)).
+Fill both as you go. Make each password with `openssl rand -hex 24`, and the worker's key with
+`openssl rand -hex 32`. The compose pulls the `latest` image; in production, pin the immutable
+`X.Y.Z-BUILD` tag with `ATUALIZA_IMAGE` in `.env` ([Versions](#versions)).
 
 ### 2. The sign-in provider
 
-Everyone the provider lets in sees the page. Each role (or group) listed in `ATUALIZA_ROLES`
-gets a level:
+Everyone the provider lets in sees the page. The sign-in is `panel.sign_in` in the file. Each
+role (or group) listed in `panel.sign_in.roles` gets a level:
 
 | Level | Can |
 |---|---|
@@ -143,14 +146,15 @@ gets a level:
 | `editor` | also add, pause and remove monitors on the page, and run a round now |
 | `admin` | also change the schedule, sources, credentials and notification channels |
 
-`ATUALIZA_ROLES=Owner=admin,Admin=admin,Moderator=editor` lets in those three roles, spelled
-exactly as the provider spells them (case does not matter).
+`roles: [Owner=admin, Admin=admin, Moderator=editor]` lets in those three roles, spelled exactly
+as the provider spells them (case does not matter). Set `panel.base_url` to the page's public
+address.
 
-**Mastodon** (`ATUALIZA_AUTH=mastodon`, the default). All of this happens on the instance,
-signed in as an admin:
+**Mastodon** (`type: mastodon`, the default). All of this happens on the instance, signed in as
+an admin:
 1. In *Administration → Roles*, find or create the roles of the people who update the
-   software, and put them in `ATUALIZA_ROLES`. They need no permission: atualiza only reads who
-   signs in and their role.
+   software, and put them in `roles`. They need no permission: atualiza only reads who signs in
+   and their role.
 2. Register the sign-in app once (the answer has `client_id` and `client_secret`):
 
 ```sh
@@ -159,18 +163,17 @@ curl -F client_name=atualiza -F scopes=profile \
   https://example.social/api/v1/apps
 ```
 
-3. Put them in `ATUALIZA_CLIENT_ID` and `ATUALIZA_CLIENT_SECRET`, with `ATUALIZA_INSTANCE` and
-   `ATUALIZA_BASE_URL`. The token of each sign-in is revoked right after its username and role
-   are read.
+3. Put the id in `panel.sign_in.client_id` and the instance in `panel.sign_in.mastodon.instance`,
+   and the secret in `.env` as `ATUALIZA_CLIENT_SECRET`. The token of each sign-in is revoked
+   right after its username and role are read.
 
-**OpenID Connect** (`ATUALIZA_AUTH=oidc`). Make a confidential client with the redirect URI
-`https://atualiza.example.org/auth/callback`, put its id and secret in `ATUALIZA_CLIENT_ID` and
-`ATUALIZA_CLIENT_SECRET`, the issuer in `ATUALIZA_OIDC_ISSUER`, and have the provider send the
-user's groups in a claim (`ATUALIZA_OIDC_ROLES_CLAIM`, default `groups`). `ATUALIZA_ROLES` then
-names groups.
+**OpenID Connect** (`type: oidc`). Make a confidential client with the redirect URI
+`https://atualiza.example.org/auth/callback`; its id goes in `client_id`, its secret in `.env`
+(`ATUALIZA_CLIENT_SECRET`), the issuer in `oidc.issuer`, and have the provider send the user's
+groups in a claim (`oidc.roles_claim`, default `groups`). `roles` then names groups.
 
-**Local accounts** (`ATUALIZA_AUTH=local`). Set `ATUALIZA_AUTH_KEY` (32+ characters, different
-from `ATUALIZA_SECRET`); `ATUALIZA_ROLES` is not used. After step 5:
+**Local accounts** (`type: local`, as in the example). Set `ATUALIZA_AUTH_KEY` in `.env` (32+
+characters, different from `ATUALIZA_SECRET`); `roles` is not used. After step 5:
 
 ```sh
 docker compose exec web /atualiza user add ana admin   # prints a random password once
@@ -178,11 +181,17 @@ docker compose exec web /atualiza user list
 docker compose exec web /atualiza user disable ana
 ```
 
-Admins set up TOTP at their first sign-in (`ATUALIZA_TOTP_LEVEL` says who must; `off` for nobody).
-`atualiza user` reads the panel's sign-in settings (`ATUALIZA_AUTH`, or the local provider of
-`ATUALIZA_AUTH_CONFIG` with its id, `users_file` and `totp_level`), so run it in the `web`
-container, which has them; without a local provider it refuses (those accounts live at the
-provider).
+Admins set up TOTP at their first sign-in (`local.totp_level` says who must; `off` for nobody).
+
+**Several providers** (local accounts and an OIDC provider, say): goweb's providers file, named
+by `panel.sign_in.providers_file` instead of `type`
+([goweb auth](https://gitlab.gutocarvalho.net/open/base/goweb)); each provider's
+`client_id_env`/`client_secret_env` name its variables in `.env`. A provider's `id` is kept in
+sessions and in the owner of the web tokens: never rename it.
+
+`atualiza user` reads the panel's sign-in from the same file (`type: local`, or the local
+provider of the providers file with its id, `users_file` and `totp_level`), so run it in the
+`web` container; without a local provider it refuses (those accounts live at the provider).
 
 ### 3. Messages and upstream tokens
 
@@ -190,18 +199,18 @@ All optional: without them atualiza works, with lower upstream limits and nothin
 **Channels** (Mastodon, Mattermost, e-mail, Slack, ntfy) and **credentials** (GitHub, Docker Hub,
 GitLab, Forgejo) are best set on the page after step 5, by an admin (*Settings → Notifications*,
 *Settings → Credentials*): the page seals them with the worker's key, so only the worker can
-read them. The ones below can also go in `.env`, for the worker only.
+read them. The tokens below can also go in `.env`, for the worker only.
 
 **The bot account**, for Mastodon messages:
 1. Create the account (e.g. @atualiza) and mark it as a bot in *Preferences → Profile*. It needs
    no role.
 2. Signed in as the bot, make an application in *Preferences → Development → New application*
    with the scope `write:statuses` only, and copy "Your access token".
-3. Use it in a Mastodon channel on the page, or in `ATUALIZA_MASTODON_URL`,
-   `ATUALIZA_MASTODON_TOKEN` and `ATUALIZA_NOTIFY_TO` (who gets the DMs). "Import the
-   environment's account" on the Notifications page turns that into a channel.
+3. Use it in a Mastodon channel on the page, or in the file's `worker.mastodon` (`url`,
+   `notify_to`: who gets the DMs) with the token in `.env` as `ATUALIZA_MASTODON_TOKEN`.
+   "Import the environment's account" on the Notifications page turns that into a channel.
 
-| Token | Scopes | Account | For | Required |
+| Token (variable in `.env`) | Scopes | Account | For | Required |
 |---|---|---|---|---|
 | Mastodon bot (`ATUALIZA_MASTODON_TOKEN` or a channel) | `write:statuses` | the bot account | the DMs | for Mastodon messages |
 | GitHub (`ATUALIZA_GITHUB_TOKEN` or Credentials) | none (a classic token with no scope, or a fine-grained one with public read) | any GitHub account | GitHub releases and ghcr.io images: 5000 requests an hour instead of 60 | no, recommended |
@@ -209,6 +218,10 @@ read them. The ones below can also go in `.env`, for the worker only.
 | GitLab (Credentials, per host) | `read_api` | an account that sees the projects | releases on that GitLab, private projects too; sent to that host only | no |
 | Forgejo / Gitea (Credentials, per host) | read-only (`read:repository`) | an account that sees the repositories | releases on that Forgejo or Gitea; sent to that host only | no |
 | Kubernetes repository (`ATUALIZA_K8S_TOKEN`, or the GitLab credential for its host) | `read_repository` | an account that reads the manifests repository | the `k8s` source, private repository only | no |
+
+A token's variable can have another name: the file's `*_env` key names it
+(`worker.mastodon.token_env: MY_BOT_TOKEN`), never another `ATUALIZA_*` or `VIGIA_CENTRAL_*`
+variable.
 
 **Test a token** before going on:
 
@@ -233,18 +246,19 @@ The page's *Test* button does the same for each credential and channel, from the
 
 ### 4. What to watch
 
-`ATUALIZA_SOURCES` says where the rounds look; start with `watch` and add the others when the
+`worker.sources` says where the rounds look; start with `[watch]` and add the others when the
 first rounds work:
 
-- **`watch`** (the default in `.env.example`): the `watch` list of `config/atualiza.yaml`, plus
-  what is added on the page (Monitors). Replace the example entries with what you run; the
-  example's JSON addresses point at `example.org` and only show up as notes.
+- **`watch`**: the `watch` list of `config/atualiza.yaml`, plus what is added on the page
+  (Monitors). Replace the example entries with what you run; the example's JSON addresses point
+  at `example.org` and only show up as notes.
 - **`ssh`**: containers on your hosts, through a read-only probe. Install it on each host
-  ([The SSH probe](#the-ssh-probe)), put the key and `known_hosts` in `./config`, readable by
-  uid 65532 (`sudo chown 65532 config/id_ed25519`), and set `ATUALIZA_SSH_KEY=/config/id_ed25519`
-  and `ATUALIZA_SSH_KNOWN_HOSTS=/config/known_hosts`. The hosts go in `targets`.
+  ([The SSH probe](#the-ssh-probe)), put the key and `known_hosts` in `./ssh` (mounted at `/ssh`
+  in the worker only), readable by uid 65532 (`sudo chown 65532 ssh/id_ed25519`), and set
+  `worker.ssh.key_file: /ssh/id_ed25519` and `known_hosts_file: /ssh/known_hosts`. The hosts go
+  in `targets`.
 - **`k8s`**: one directory per app (`<app>/deployment.yaml`) in a GitLab repository:
-  `ATUALIZA_K8S_GITLAB`, `ATUALIZA_K8S_PROJECT`, and `ATUALIZA_K8S_TOKEN` if it is private. No
+  `worker.k8s.gitlab` and `project`, and `ATUALIZA_K8S_TOKEN` in `.env` if it is private. No
   cluster credentials: the manifests are read from the repository.
 
 `rules` and `skip` apply to every source ([Adding and removing what is watched](#adding-and-removing-what-is-watched)).
@@ -253,20 +267,19 @@ first rounds work:
 
 ```sh
 docker compose up -d
-docker compose logs web       # "atualiza X serving on :8080"
+docker compose logs web       # "config: /config/atualiza.yaml (...), sets ...", "atualiza X serving on :8080"
 docker compose logs worker    # "atualiza X worker started", then "queued round for ..." and the round's
                               # summary: "N images, N behind, N new"
 curl -s http://127.0.0.1:8080/healthz    # ok
 ```
 
 The worker runs its first round at once, then every hour at :47, and the report at
-`ATUALIZA_REPORT`'s hour; change both on the page (*Settings → Schedule*). If its log says
+`worker.report`'s hour; change both on the page (*Settings → Schedule*). If its log says
 `ATUALIZA_WORKER_KEY is not set`, nothing can be saved on the Credentials and Notifications pages.
 
 Point your HTTPS reverse proxy at `127.0.0.1:8080` (`ATUALIZA_PORT` changes the host port) for
-`ATUALIZA_BASE_URL`, and set `ATUALIZA_TRUSTED_PROXIES` to the address the proxy reaches the
-container from (with the published port, the compose network's gateway, e.g. `172.16.0.0/12`).
-Then:
+`panel.base_url`, and set `panel.trusted_proxies` to the address the proxy reaches the container
+from (with the published port, the compose network's gateway, e.g. `172.16.0.0/12`). Then:
 1. Sign in, and check the report and *Settings → Sources*.
 2. As an admin, add a notification channel and credentials (step 3), and press *Test*.
 3. Make your first API token on **API** in the menu (`/api-docs`), or one for a service:
@@ -280,102 +293,98 @@ change `ATUALIZA_IMAGE` to the new release
 (`registry.gutocarvalho.net/images/atualiza:X.Y.Z-BUILD`; see [CHANGELOG](CHANGELOG.md)) and run
 `docker compose up -d`. The page and the worker migrate the database at start (whichever starts
 first; a lock keeps them from both doing it). A release that changes the config format is a major
-version and says so in the CHANGELOG; `atualiza config check` the file before upgrading.
+version and says so in the CHANGELOG; `atualiza config check` the file before upgrading. **From
+0.x to 1.0** the settings move from the environment into the file: CHANGELOG 1.0.0, *Adopting
+the file*.
 
 ### Settings
 
-Every setting is in [`.env.example`](.env.example), commented; `docker-compose.yml` gives each
-container only its own part (the page never gets the worker key or the bot's and upstream
-tokens) and builds the database DSN. What to watch is in
-[`examples/atualiza.yaml`](examples/atualiza.yaml), commented. Sign-in comes from
-[open/gcn/goweb](https://gitlab.gutocarvalho.net/open/gcn/goweb) (`auth`), which documents every
-sign-in variable (`ATUALIZA_AUTH_CONFIG` for several providers, `ATUALIZA_OIDC_*`,
-`ATUALIZA_GLOBAL_ADMINS`).
+Every setting is a key of [`atualiza.yaml`](examples/atualiza.yaml) (the example sets or shows
+each one, commented), named by `ATUALIZA_CONFIG` and read by both containers: top-level keys are
+for both, `worker:` for the worker, `panel:` for the page ([decision 0007](docs/decisions/0007-settings-in-yaml.md)).
+Unknown keys are refused, and an error names the key, never the value. Each key stands for the
+variable 0.x read; a 0.x setting variable still in the environment stops the start and says
+which key to set. The file is read again every 30 s: the lists (worker) and `lang` (page) change
+at once, the rest when the process restarts (the log says "restart to apply ..."). A file that
+does not load is refused and the one in force stays; each process keeps the last good one in the
+database, so a restart on a broken file starts on it.
 
-The page (`atualiza serve`):
+| Key | 0.x variable | Default | |
+|---|---|---|---|
+| `lang` | `ATUALIZA_LANG` | `en` | `en` or `pt`: the bot's messages and the page's default |
+| `timezone` | `ATUALIZA_TIMEZONE` | `UTC` | the report hour and the times on the page |
+| `worker.sources` | `ATUALIZA_SOURCES` | | `[k8s, ssh, watch]`, any of them; required |
+| `worker.infra` | `ATUALIZA_INFRA` | `false` | `true` to include databases, caches and base images |
+| `worker.report` | `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`: the worker's first schedule (daily), and on the command line the first round at or after that hour sends it |
+| `worker.report_url` | `ATUALIZA_REPORT_URL` | | the page, for the link in long messages |
+| `worker.max_chars` | `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and that link |
+| `worker.upstream_ttl` | `ATUALIZA_UPSTREAM_TTL` | `6h` | how long upstream tags are reused; `0` asks every round |
+| `worker.monitors_file` | `ATUALIZA_MONITORS` | | 0.4's web monitors file: imported into the database once |
+| `worker.k8s.gitlab`, `.project` | `ATUALIZA_K8S_GITLAB`, `_PROJECT` | | GitLab base URL and path (`group/k8s-config`) of the manifests repository |
+| `worker.k8s.ref`, `.path` | `ATUALIZA_K8S_REF`, `_PATH` | `main`, `apps` | branch or tag; directory with one subdirectory per app |
+| `worker.ssh.key_file`, `.known_hosts_file` | `ATUALIZA_SSH_KEY`, `_KNOWN_HOSTS` | | the probe's private key and a known_hosts with every target |
+| `worker.mastodon.url`, `.notify_to` | `ATUALIZA_MASTODON_URL`, `ATUALIZA_NOTIFY_TO` | | the bot's instance; accounts to message (`[alice, bob@other.example]`) |
+| `worker.vigia_central.url`, `.token_env`, `.instance_name` | `ATUALIZA_VIGIA_CENTRAL_URL`, `_TOKEN_ENV`, `ATUALIZA_INSTANCE_NAME` | off; host name | [Central platform](#central-platform) |
+| `panel.base_url` | `ATUALIZA_BASE_URL` | | public URL of the page; required |
+| `panel.family` | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
+| `panel.site`, `.site_url` | `ATUALIZA_SITE`, `_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
+| `panel.monitors_file` | `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file, as the page sees it |
+| `panel.trusted_proxies` | `ATUALIZA_TRUSTED_PROXIES` | | whose `X-Forwarded-For` to believe (sign-in limits, API's bad-token limit) |
+| `panel.sign_in.type` | `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` or `local`; or `providers_file` |
+| `panel.sign_in.providers_file` | `ATUALIZA_AUTH_CONFIG` | | goweb's providers file, for several providers |
+| `panel.sign_in.roles`, `.global_admins` | `ATUALIZA_ROLES`, `_GLOBAL_ADMINS` | | roles or groups let in, with levels |
+| `panel.sign_in.client_id` | `ATUALIZA_CLIENT_ID` | | the sign-in application |
+| `panel.sign_in.session_ttl`, `.sessions_file` | `ATUALIZA_SESSION_TTL`, `_SESSIONS_FILE` | `4h`, `<audit dir>/sessions.json` | |
+| `panel.sign_in.mastodon.instance` | `ATUALIZA_INSTANCE` | | where people sign in (Mastodon) |
+| `panel.sign_in.oidc.*` | `ATUALIZA_OIDC_*` | | `issuer`, `scopes`, `roles_claim`, `org_roles_claim`, `roles_org`, `end_session`, `prompt` |
+| `panel.sign_in.local.users_file`, `.totp_level` | `ATUALIZA_USERS_FILE`, `_TOTP_LEVEL` | `<audit dir>/users.json`, `admin` | local accounts |
+
+In the environment, besides `ATUALIZA_CONFIG`:
 
 | Variable | Default | |
 |---|---|---|
-| `ATUALIZA_BASE_URL` | | public URL of the page |
-| `ATUALIZA_SECRET` | | 32+ random characters, signs the cookies |
-| `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` (any OpenID Connect provider) or `local` (accounts kept here) |
-| `ATUALIZA_ROLES` | | roles or groups let in, with levels: `Owner=admin,Admin=admin,Moderator=editor` (a bare name is a viewer) |
-| `ATUALIZA_INSTANCE` | `ATUALIZA_MASTODON_URL` | where people sign in (Mastodon) |
-| `ATUALIZA_CLIENT_ID`, `ATUALIZA_CLIENT_SECRET` | | the sign-in application |
-| `ATUALIZA_AUTH_KEY`, `ATUALIZA_TOTP_LEVEL` | `admin` | local accounts: the key that seals TOTP secrets, and who must set up TOTP |
-| `ATUALIZA_TRUSTED_PROXIES` | | whose `X-Forwarded-For` to believe (sign-in limits, API's bad-token limit) |
-| `ATUALIZA_SESSION_TTL` | `4h` | |
-| `ATUALIZA_LISTEN` | `:8080` | |
-| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | where `access.jsonl` (who signed in, who changed what), `tokens.json` (API tokens), `users.json` (local accounts) and `sessions.json` (sessions ended by sign-out) go |
-| `ATUALIZA_SESSIONS_FILE` | `<audit dir>/sessions.json` | the sessions ended by sign-out, so a copied cookie stays refused after a restart |
-| `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
-| `ATUALIZA_SITE`, `ATUALIZA_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
-| `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file: imported into the database once, then no longer used |
-| `ATUALIZA_RULES`, `ATUALIZA_WATCH` | | optional on the page: listed read-only on Monitors (with `ATUALIZA_CONFIG` the page shows what the worker publishes instead) |
-
-The worker, and one round from the command line:
-
-| Variable | Default | |
-|---|---|---|
-| `ATUALIZA_SOURCES` | | `k8s`, `ssh`, `watch`, separated by spaces |
-| `ATUALIZA_CONFIG` | | `atualiza.yaml`: targets, skips, rules and watch in one file (instead of the three below) |
-| `ATUALIZA_SSH_TARGETS` | | targets file |
-| `ATUALIZA_SSH_KEY` | | the bot's private key |
-| `ATUALIZA_SSH_KNOWN_HOSTS` | | known_hosts with every target |
-| `ATUALIZA_WATCH` | | watch file |
-| `ATUALIZA_RULES` | | rules file |
-| `ATUALIZA_K8S_GITLAB` | | GitLab base URL of the manifests repository |
-| `ATUALIZA_K8S_PROJECT` | | its path, `group/k8s-config` |
-| `ATUALIZA_K8S_REF` | `main` | branch or tag |
-| `ATUALIZA_K8S_PATH` | `apps` | directory with one subdirectory per app (`<app>/deployment.yaml`) |
-| `ATUALIZA_K8S_TOKEN` | | only for a private repository (`read_repository`) |
-| `ATUALIZA_INFRA` | `no` | `yes` to include databases, caches and base images |
-| `ATUALIZA_GITHUB_TOKEN` | | any token without scopes; avoids GitHub's anonymous rate limit |
-| `ATUALIZA_WORKER_KEY` | | the worker's key (64 hex characters): opens credentials and channel secrets saved on the page; give it to the worker only |
-| `ATUALIZA_MASTODON_URL` | | the bot's instance |
-| `ATUALIZA_MASTODON_TOKEN` | | the bot's token |
-| `ATUALIZA_NOTIFY_TO` | | accounts to message, `alice, bob@other.example` |
-| `ATUALIZA_LANG` | `en` | `en` or `pt` (both processes) |
-| `ATUALIZA_TIMEZONE` | `UTC` | for the report hour (both processes) |
-| `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`: the worker's first schedule (daily), and on the command line the first round at or after that hour sends it |
-| `ATUALIZA_UPSTREAM_TTL` | `6h` | how long upstream tags are reused; `0` asks every round |
-| `ATUALIZA_PUSH_URL` | | Uptime Kuma push monitor: up after a round, down when it fails |
-| `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and a link (with `ATUALIZA_REPORT_URL`) |
-| `ATUALIZA_REPORT_URL` | `ATUALIZA_BASE_URL` | the page, for that link |
+| `ATUALIZA_LISTEN` | `:8080` | the page's address (the healthcheck follows it) |
 | `ATUALIZA_DATA` | `/data` | the SQLite database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
-| `ATUALIZA_VIGIA_CENTRAL_URL` | | a central platform to send each round to: https, or http to a loopback address ([decision 0005](docs/decisions/0005-report-to-central.md)) |
-| `ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV` | | with the URL: the *name* of the variable that holds the platform's token, `VIGIA_CENTRAL_*` (the worker reads it); the compose sets `VIGIA_CENTRAL_TOKEN` when the URL is set |
-| `ATUALIZA_INSTANCE_NAME` | host name | how the platform names this installation |
-| `ATUALIZA_DB` | `<data>/atualiza.db` | the database, for both: a `postgres://` DSN or a SQLite file. Web monitors, what was announced, the last round, the schedule and jobs. From SQLite to PostgreSQL: `ATUALIZA_DB=postgres://... atualiza db import <atualiza.db>`, once, into an empty database, with the worker stopped |
+| `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | the page's own files: `access.jsonl` (who signed in, who changed what), `tokens.json` (API tokens), `users.json` and `sessions.json` |
+| `ATUALIZA_DB` | `<data>/atualiza.db` | the database, for both: a `postgres://` DSN or a SQLite file. From SQLite to PostgreSQL: `ATUALIZA_DB=postgres://... atualiza db import <atualiza.db>`, once, into an empty database, with the worker stopped |
+| `ATUALIZA_SECRET` | | the page: 32+ random characters, signs the cookies |
+| `ATUALIZA_AUTH_KEY` | | the page, local accounts: seals TOTP secrets (not `ATUALIZA_SECRET`) |
+| `ATUALIZA_CLIENT_SECRET` | | the page: the sign-in application's secret (`panel.sign_in.client_secret_env` names another variable) |
+| `ATUALIZA_WORKER_KEY` | | the worker's key (64 hex characters): opens credentials and channel secrets saved on the page; the worker only |
+| `ATUALIZA_MASTODON_TOKEN`, `ATUALIZA_GITHUB_TOKEN`, `ATUALIZA_K8S_TOKEN` | | the worker's tokens (step 3); `worker.mastodon.token_env`, `worker.github_token_env`, `worker.k8s.token_env` name other variables |
+| `ATUALIZA_PUSH_URL` | | the worker: an Uptime Kuma push monitor (its URL holds a token), up after a round, down when it fails (`worker.push_url_env`) |
+| `VIGIA_CENTRAL_TOKEN` | | the worker: the central platform's token, by the name in `worker.vigia_central.token_env` |
 
-Upstream tags are kept for `ATUALIZA_UPSTREAM_TTL` between rounds, so hourly rounds stay well
-under Docker Hub's anonymous limit; a new release shows up within that time. Alerts can be held
-for maintenance (*Settings → Schedule*): new versions are then neither sent nor marked, and go
-out after.
+Upstream tags are kept for `worker.upstream_ttl` between rounds, so hourly rounds stay well under
+Docker Hub's anonymous limit; a new release shows up within that time. Alerts can be held for
+maintenance (*Settings → Schedule*): new versions are then neither sent nor marked, and go out
+after.
 
 ### Other ways to run
 
-**Without compose.** The same image twice, sharing the database: `worker` (with
-`--stop-timeout 600`, the secrets and `/config`) and `serve` (read-only, `--cap-drop ALL`,
+**Without compose.** The same image twice, sharing the database and the file's directory
+(mounted read-only in both, a directory so a file replaced with `mv` is seen): `worker` (with
+`--stop-timeout 600`, the secrets and the SSH key) and `serve` (read-only, `--cap-drop ALL`,
 `--health-cmd "/atualiza serve -healthcheck"`, a volume for `ATUALIZA_AUDIT_DIR`). Without
 `ATUALIZA_DB` both use a SQLite file in `/data`, which they must then share; SQLite stays
 supported for a small install (decision 0002).
 
 **Kubernetes.** Two Deployments from the image (`worker` with one replica, `serve` behind your
 ingress), a PostgreSQL you provide (a role that owns its database), `atualiza.yaml` in a
-ConfigMap mounted at `/config`, and the worker's secrets in a Secret only the worker mounts.
+ConfigMap mounted as a directory in both, and the worker's secrets in a Secret only the worker
+mounts.
 
 **From source.**
 
 ```sh
 go build -o atualiza .
-ATUALIZA_SOURCES=watch ATUALIZA_CONFIG=examples/atualiza.yaml ATUALIZA_DATA=./data ./atualiza -dry-run -table
+ATUALIZA_CONFIG=examples/atualiza.yaml ATUALIZA_DATA=./data ./atualiza -dry-run -table
 ```
 
 One round from the command line still works (`atualiza`, no command): `-dry-run` prints the
 messages without sending them or writing anything; `-report` sends the report now; `-table`
 prints every image, not only the ones behind. On the command line the report goes with the
-first round at or after `ATUALIZA_REPORT`'s hour.
+first round at or after `worker.report`'s hour.
 
 ## API
 
@@ -490,12 +499,12 @@ host until atualiza connects during a round, runs it, and reads its output.
 atualiza runs (its SSH port open to that machine only). One Proxmox node covers its guests:
 there is no need for SSH into each VM or container.
 
-**1. Make the bot's key** (once, in the `config` directory next to `docker-compose.yml`):
+**1. Make the bot's key** (once, in the `ssh` directory next to `docker-compose.yml`):
 
 ```sh
-ssh-keygen -t ed25519 -N "" -C atualiza -f config/id_ed25519
-sudo chown 65532 config/id_ed25519      # the user the image runs as
-cat config/id_ed25519.pub               # the public key, for step 2
+ssh-keygen -t ed25519 -N "" -C atualiza -f ssh/id_ed25519
+sudo chown 65532 ssh/id_ed25519         # the user the image runs as
+cat ssh/id_ed25519.pub                  # the public key, for step 2
 ```
 
 **2. Install the probe on each host** (as root, from a copy of this repository's `probe/`):
@@ -520,14 +529,14 @@ pve1   pve1.example.org:22   atualiza                     ← for the targets
 
 **3. Tell atualiza:** add the host to `targets` in `config/atualiza.yaml` (`name`, `address`,
 and `user: atualiza`; change the address if atualiza reaches the host by another name) and the
-second line to `config/known_hosts`. Compare that key with the host's own (`ssh-keygen -lf
+second line to `ssh/known_hosts`. Compare that key with the host's own (`ssh-keygen -lf
 /etc/ssh/ssh_host_ed25519_key.pub`), never take one from the network blindly: atualiza refuses
 hosts it doesn't know and keys that changed.
 
 **Check it** from the machine atualiza runs on:
 
 ```sh
-ssh -i config/id_ed25519 -p 22 atualiza@pve1.example.org     # prints the containers
+ssh -i ssh/id_ed25519 -p 22 atualiza@pve1.example.org     # prints the containers
 ```
 
 *Settings → Sources* on the page lists the targets with how the last round went ("no access",
@@ -594,17 +603,19 @@ atualiza can send each round to a central platform that shows several apps per o
 (vigia; open/gcn/goweb's `report` package, [decision 0005](docs/decisions/0005-report-to-central.md)).
 It sends what the report page shows: the lines to update, with where each one runs, and the
 counts. Each round replaces the one before. The worker sends, from inside out; nothing on the
-platform reaches atualiza. It is off until the URL is set; in `.env`:
+platform reaches atualiza. It is off until the URL is set; in `atualiza.yaml`:
 
-```sh
-ATUALIZA_VIGIA_CENTRAL_URL=https://central.example.org
-VIGIA_CENTRAL_TOKEN=...            # the installation's token, from the platform; the worker only
-#ATUALIZA_INSTANCE_NAME=...        # how the platform names it (default: the container's host name)
+```yaml
+worker:
+  vigia_central:
+    url: https://central.example.org
+    token_env: VIGIA_CENTRAL_TOKEN     # the variable with the token: must start with VIGIA_CENTRAL_
+    instance_name: atualiza (main)     # how the platform names it (default: the container's host name)
 ```
 
-`docker-compose.yml` gives both to the worker only, with
-`ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV=VIGIA_CENTRAL_TOKEN` (set only when the URL is). Run
-`docker compose up -d`; the worker logs `reporting to <URL>`. Then
+and the installation's token, from the platform, in `.env` as `VIGIA_CENTRAL_TOKEN`
+(`docker-compose.yml` gives it to the worker only). Run `docker compose up -d`; the worker logs
+`reporting to <URL>`. Then
 `docker compose exec worker /atualiza report-all` queues the last round now.
 
 ## Architecture

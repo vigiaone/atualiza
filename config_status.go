@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 // each tick (like sources_seen): the page lists them and offers their credentials without
 // reading or mounting any file.
 type filesSeen struct {
-	Path         string     `json:"path,omitempty"` // ATUALIZA_CONFIG; empty with the three text files
+	Path         string     `json:"path,omitempty"` // ATUALIZA_CONFIG
 	Digest       string     `json:"digest,omitempty"`
 	LoadedAt     *time.Time `json:"loaded_at,omitempty"`
 	FromLastGood bool       `json:"from_last_good,omitempty"`
@@ -38,7 +39,8 @@ func (s *Store) FilesSeen() (filesSeen, bool, error) {
 func (s *Store) LastGood() confkit.LastGood { return confkit.DBLastGood{DB: s.db.DB} }
 
 // reload reads atualiza.yaml again when it changed. A refused file keeps the lists in force
-// (logged once per refusal).
+// (logged once per refusal). The lists change at once; the worker's settings are built at
+// start, so a change to them is named as waiting for a restart.
 func (w *worker) reload() {
 	if w.conf == nil {
 		return
@@ -55,8 +57,12 @@ func (w *worker) reload() {
 		return
 	}
 	next, _ := w.conf.Current()
-	w.cfg.loaded = next
-	log.Printf("config %s reloaded: %s", before.Path, next.summary())
+	w.cfg.loaded = next.files
+	msg := fmt.Sprintf("config %s reloaded: %s", before.Path, next.files.summary())
+	if p := changedKeys(w.started, next.set, "worker"); len(p) > 0 {
+		msg += "; restart to apply " + strings.Join(p, ", ")
+	}
+	log.Print(msg)
 }
 
 func (f *Files) summary() string {
@@ -108,24 +114,9 @@ func (w *worker) publishFiles() {
 	}
 }
 
-// fileLists: the operator's lists for the page. When the page has the text files itself
-// (ATUALIZA_RULES / ATUALIZA_WATCH) it reads them, as before; otherwise it takes what the
-// worker published.
+// fileLists: the operator's lists for the page, as the worker published them (the page reads
+// the same file for its settings, but lists what the worker uses).
 func (s *server) fileLists() *Files {
-	if s.cfg.rulesFile != "" || s.cfg.watchFile != "" {
-		out := &Files{}
-		if f, err := loadTextFiles(s.cfg.rulesFile, "", ""); err != nil {
-			log.Printf("files: %v", err)
-		} else {
-			out.Rules, out.RuleLines = f.Rules, f.RuleLines
-		}
-		if f, err := loadTextFiles("", s.cfg.watchFile, ""); err != nil {
-			log.Printf("files: %v", err)
-		} else {
-			out.Watches, out.WatchLines = f.Watches, f.WatchLines
-		}
-		return out
-	}
 	seen, ok, err := s.st.FilesSeen()
 	if err != nil || !ok {
 		if err != nil {

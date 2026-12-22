@@ -1,6 +1,80 @@
-# atualiza configuration (decision 0003): what the probe reaches, which containers to leave out,
-# where each image's releases are (the first rule that matches wins) and software outside
-# containers. No secrets here: tokens and keys stay in the environment.
+# atualiza configuration (decisions 0003 and 0007): every setting that is not a secret, then the
+# lists: what the probe reaches, which containers to leave out, where each image's releases are
+# (the first rule that matches wins) and software outside containers.
+#
+# Since 1.0 this file is the only place for settings: a setting left in the environment stops
+# the start. The environment keeps ATUALIZA_CONFIG (this file's path), where the process runs
+# (ATUALIZA_LISTEN, ATUALIZA_DATA, ATUALIZA_AUDIT_DIR, ATUALIZA_DB) and the secrets
+# (ATUALIZA_SECRET, ATUALIZA_AUTH_KEY, ATUALIZA_WORKER_KEY, and the tokens below by their
+# variable). A *_env key names the variable that holds a secret, when it is not the default one:
+# its own ATUALIZA_* name or one outside ATUALIZA_* (never VIGIA_CENTRAL_*, never one another
+# key names). Unknown keys are refused. The worker and the panel read the same file: top-level
+# keys are for both, worker: for the worker, panel: for the panel; mount its directory
+# read-only in both and replace it atomically (write a temporary file, then mv).
+#
+# Reloaded every 30 s: the lists (worker) and lang (panel) change at once; the rest waits for a
+# restart, which the log names.
+
+lang: en                      # the bot's messages and the panel's default: en or pt
+timezone: UTC                 # the schedule's default and the times on the panel
+
+worker:
+  sources: [watch]            # what a round lists: k8s, ssh, watch; add k8s and ssh once their part below is set
+  infra: false                # true: also the infrastructure images of the manifests
+  report: daily 9             # the report's default (daily HOUR, WEEKDAY HOUR or off); then Settings → Schedule
+  report_url: https://atualiza.example.org   # long messages link to the panel
+  max_chars: 1200             # longest message (at least 200)
+  upstream_ttl: 6h            # how long upstream tags are cached (0: no cache)
+  # monitors_file: /web/monitors.json   # 0.4's web monitors file, imported once (optional)
+  push_url_env: ATUALIZA_PUSH_URL           # an Uptime Kuma push URL (it holds a token)
+  github_token_env: ATUALIZA_GITHUB_TOKEN   # a GitHub token with no scopes: higher rate limit
+  # k8s:                      # source k8s: the manifests in a GitLab repository
+  #   gitlab: https://gitlab.example.org
+  #   project: group/k8s-config
+  #   ref: main
+  #   path: apps
+  #   token_env: (default ATUALIZA_K8S_TOKEN) the token's variable, for a private project
+  # ssh:                      # source ssh: the probe's key and the hosts it may reach (targets)
+  #   key_file: /ssh/id_ed25519         # the worker's own mount: the panel never sees the key
+  #   known_hosts_file: /ssh/known_hosts
+  # mastodon:                 # the account that sends the direct messages (until a channel exists)
+  #   url: https://mastodon.example
+  #   token_env: ATUALIZA_MASTODON_TOKEN
+  #   notify_to: [ana, bruno]
+  # vigia_central:            # optional: report each round to a central platform (report.go)
+  #   url: https://central.example
+  #   token_env: VIGIA_CENTRAL_TOKEN          # must start with VIGIA_CENTRAL_
+  #   instance_name: atualiza (example)       # default: the host name
+
+panel:
+  base_url: https://atualiza.example.org    # the public address (the sign-in's callback)
+  family: bolha               # the look: bolha (yellow) or gcn (red)
+  site: example.org           # who runs it, in the kicker and footer
+  site_url: https://example.org
+  # monitors_file: /audit/monitors.json     # 0.4's web monitors file, imported once (default <audit dir>/monitors.json)
+  trusted_proxies: [172.18.0.0/16]          # believe X-Forwarded-For only from these
+  sign_in:                    # goweb's sign-in: type and its keys, or a providers file
+    type: local               # mastodon (default), oidc or local
+    session_ttl: 4h
+    sessions_file: /audit/sessions.json
+    local:
+      users_file: /audit/users.json
+      totp_level: admin       # who must use TOTP: off, admin, editor, all
+    # providers_file: /auth/auth.yaml       # goweb's providers file instead of type (ids are kept in sessions: never change them)
+    # global_admins: [ana]
+    # roles: [Admins=admin, Staff=editor, Members]
+    # client_id: the-app-client-id
+    # client_secret_env: ATUALIZA_CLIENT_SECRET
+    # mastodon:
+    #   instance: https://mastodon.example
+    # oidc:
+    #   issuer: https://id.example
+    #   scopes: [openid, profile, groups]
+    #   roles_claim: groups
+    #   org_roles_claim: urn:zitadel:iam:org:project:roles
+    #   roles_org: "123"
+    #   end_session: true
+    #   prompt: login
 
 targets:
   # Hosts the probe runs on: name  address[:port]  [user, default root]

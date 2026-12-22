@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,9 +24,9 @@ import (
 var openapiDoc []byte
 
 // apiTokens is the API's token file, next to the local accounts; the failure limit believes
-// X-Forwarded-For only from ATUALIZA_TRUSTED_PROXIES, like the sign-in.
-func apiTokens(dir string) (*auth.Tokens, error) {
-	proxies, err := auth.ParseProxies(os.Getenv("ATUALIZA_TRUSTED_PROXIES"))
+// X-Forwarded-For only from trusted (panel.trusted_proxies), like the sign-in.
+func apiTokens(dir, trusted string) (*auth.Tokens, error) {
+	proxies, err := auth.ParseProxies(trusted)
 	if err != nil {
 		return nil, fmt.Errorf("ATUALIZA_TRUSTED_PROXIES: %w", err)
 	}

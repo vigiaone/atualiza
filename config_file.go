@@ -10,12 +10,12 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 )
 
-// The operator's lists: the rules (where each image's releases are), the watch list (software
-// outside containers) and the SSH targets with their skips. Until 0.11 they were three text
-// files (ATUALIZA_RULES, ATUALIZA_WATCH, ATUALIZA_SSH_TARGETS); from 0.12 they can be one YAML
-// file, ATUALIZA_CONFIG (decision 0003). Each YAML entry is written back as the line the text
-// file would hold and read by the same parser, so both forms mean exactly the same thing: same
-// checks, same order (the first rule that matches an image wins), same defaults.
+// atualiza.yaml (decisions 0003 and 0007) holds the operator's lists, the rules (where each
+// image's releases are), the watch list (software outside containers) and the SSH targets with
+// their skips, and, since 1.0, every setting that is not a secret (the second half of this
+// file). Each list entry is written back as the line the old text files held and read by the
+// same parser, so the checks, the order (the first rule that matches an image wins) and the
+// defaults are those of the text files (atualiza config import still converts them).
 
 // Files is what the operator's lists hold, from either form.
 type Files struct {
@@ -27,8 +27,15 @@ type Files struct {
 	RuleLines, WatchLines []string
 }
 
-// configYAML is atualiza.yaml. Secrets never go here: tokens and keys stay in the environment.
+// configYAML is atualiza.yaml. Secrets never go here: tokens and keys stay in the environment,
+// and a *_env key names the variable that holds one. The settings' sections are in
+// config_settings.go.
 type configYAML struct {
+	Lang     *string     `yaml:"lang,omitempty"`
+	Timezone *string     `yaml:"timezone,omitempty"`
+	Worker   *workerYAML `yaml:"worker,omitempty"`
+	Panel    *panelYAML  `yaml:"panel,omitempty"`
+
 	Targets []targetYAML `yaml:"targets"`
 	Skip    []skipYAML   `yaml:"skip"`
 	Rules   []ruleYAML   `yaml:"rules"`
@@ -91,13 +98,19 @@ func stripLine(err error) string {
 	return s
 }
 
-// ParseConfigFile reads atualiza.yaml (strict: unknown keys refused, values never echoed in
-// errors beyond the entry's name).
+// ParseConfigFile reads atualiza.yaml's lists (strict: unknown keys refused, values never
+// echoed in errors beyond the entry's name). The settings are checked too (their shape:
+// parseFile), so `config check` refuses what the worker would.
 func ParseConfigFile(name string, data []byte) (*Files, error) {
-	var y configYAML
-	if err := confkit.Decode(data, &y); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	l, err := parseFile(name, data)
+	if err != nil {
+		return nil, err
 	}
+	return l.files, nil
+}
+
+// parseLists turns the decoded lists into Files.
+func parseLists(name string, y *configYAML) (*Files, error) {
 	f := &Files{}
 	for i, r := range y.Rules {
 		where := fmt.Sprintf("%s: rules[%d]", name, i)
@@ -254,24 +267,18 @@ func fileLines(path string) ([]string, error) {
 }
 
 // files: the operator's lists for this round. The worker sets c.loaded from the file it keeps
-// reloading; otherwise (the command line, tests) they are read now.
+// reloading, the command line from the file it read at start; otherwise (tests) the file is
+// read now.
 func (c *config) files() (*Files, error) {
 	if c.loaded != nil {
 		return c.loaded, nil
 	}
-	if c.configFile != "" {
-		b, err := confkit.Read(c.configFile)
-		if err != nil {
-			return nil, err
-		}
-		return ParseConfigFile(c.configFile, b)
+	if c.configFile == "" {
+		return &Files{}, nil
 	}
-	watch, targets := c.watchFile, c.sshTargets
-	if !c.sources["watch"] {
-		watch = ""
+	b, err := confkit.Read(c.configFile)
+	if err != nil {
+		return nil, err
 	}
-	if !c.sources["ssh"] {
-		targets = ""
-	}
-	return loadTextFiles(c.rulesFile, watch, targets)
+	return ParseConfigFile(c.configFile, b)
 }

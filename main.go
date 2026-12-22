@@ -52,15 +52,16 @@ type config struct {
 	// trusted, like everything else set in the file or the environment.
 	k8sPublicOnly bool
 
-	sshTargets, sshKey, sshKnownHosts string
+	sshKey, sshKnownHosts string
 
-	watchFile    string
 	monitorsFile string // monitors added on the web page (optional)
 
-	// configFile is atualiza.yaml (ATUALIZA_CONFIG): rules, watch, targets and skips in one file,
-	// instead of the three text files. loaded is that file as the worker last accepted it.
+	// configFile is atualiza.yaml (ATUALIZA_CONFIG): the lists and the settings. loaded is its
+	// lists as the worker last accepted them; getenv the file's view (config_settings.go), for
+	// the optional parts' settings (report.go).
 	configFile string
 	loaded     *Files
+	getenv     func(string) string
 
 	mastoURL, mastoToken, notifyTo string
 
@@ -75,39 +76,59 @@ func env(k, def string) string {
 	return def
 }
 
+// loadConfig is the command line's: atualiza.yaml read once (no last good copy, as a dry run
+// shows what the file says now), where the process runs and its secrets from the environment.
 func loadConfig() (*config, error) {
+	path, err := configPath()
+	if err != nil {
+		return nil, err
+	}
+	l, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return l.worker(os.Getenv)
+}
+
+// loadConfigFrom builds the worker's config from get, the file's view (config_settings.go):
+// every ATUALIZA_* name here is a key of atualiza.yaml, a fixed secret or where the process
+// runs. Errors never quote a value.
+func loadConfigFrom(get func(string) string) (*config, error) {
+	e := func(k, def string) string {
+		if v := get(k); v != "" {
+			return v
+		}
+		return def
+	}
 	c := &config{
 		sources:       map[string]bool{},
-		infra:         env("ATUALIZA_INFRA", "no") == "yes",
-		rulesFile:     env("ATUALIZA_RULES", ""),
-		dataDir:       env("ATUALIZA_DATA", "/data"),
-		lang:          env("ATUALIZA_LANG", "en"),
-		pushURL:       env("ATUALIZA_PUSH_URL", ""),
-		ghToken:       env("ATUALIZA_GITHUB_TOKEN", ""),
-		k8sGitLab:     env("ATUALIZA_K8S_GITLAB", ""),
-		k8sProject:    env("ATUALIZA_K8S_PROJECT", ""),
-		k8sRef:        env("ATUALIZA_K8S_REF", "main"),
-		k8sPath:       env("ATUALIZA_K8S_PATH", "apps"),
-		k8sToken:      env("ATUALIZA_K8S_TOKEN", ""),
-		sshTargets:    env("ATUALIZA_SSH_TARGETS", ""),
-		sshKey:        env("ATUALIZA_SSH_KEY", ""),
-		sshKnownHosts: env("ATUALIZA_SSH_KNOWN_HOSTS", ""),
-		watchFile:     env("ATUALIZA_WATCH", ""),
-		configFile:    env("ATUALIZA_CONFIG", ""),
-		monitorsFile:  env("ATUALIZA_MONITORS", ""),
-		mastoURL:      env("ATUALIZA_MASTODON_URL", ""),
-		mastoToken:    env("ATUALIZA_MASTODON_TOKEN", ""),
-		notifyTo:      env("ATUALIZA_NOTIFY_TO", ""),
-		reportURL:     env("ATUALIZA_REPORT_URL", env("ATUALIZA_BASE_URL", "")),
+		infra:         e("ATUALIZA_INFRA", "no") == "yes",
+		dataDir:       e("ATUALIZA_DATA", "/data"),
+		lang:          e("ATUALIZA_LANG", "en"),
+		pushURL:       e("ATUALIZA_PUSH_URL", ""),
+		ghToken:       e("ATUALIZA_GITHUB_TOKEN", ""),
+		k8sGitLab:     e("ATUALIZA_K8S_GITLAB", ""),
+		k8sProject:    e("ATUALIZA_K8S_PROJECT", ""),
+		k8sRef:        e("ATUALIZA_K8S_REF", "main"),
+		k8sPath:       e("ATUALIZA_K8S_PATH", "apps"),
+		k8sToken:      e("ATUALIZA_K8S_TOKEN", ""),
+		sshKey:        e("ATUALIZA_SSH_KEY", ""),
+		sshKnownHosts: e("ATUALIZA_SSH_KNOWN_HOSTS", ""),
+		monitorsFile:  e("ATUALIZA_MONITORS", ""),
+		mastoURL:      e("ATUALIZA_MASTODON_URL", ""),
+		mastoToken:    e("ATUALIZA_MASTODON_TOKEN", ""),
+		notifyTo:      e("ATUALIZA_NOTIFY_TO", ""),
+		reportURL:     e("ATUALIZA_REPORT_URL", ""),
+		getenv:        get,
 	}
-	mc, err := strconv.Atoi(env("ATUALIZA_MAX_CHARS", "1200"))
+	mc, err := strconv.Atoi(e("ATUALIZA_MAX_CHARS", "1200"))
 	if err != nil || mc < 200 {
 		return nil, fmt.Errorf("ATUALIZA_MAX_CHARS: a number of characters, at least 200")
 	}
 	c.maxChars = mc
-	for _, s := range strings.Fields(env("ATUALIZA_SOURCES", "")) {
+	for _, s := range strings.Fields(e("ATUALIZA_SOURCES", "")) {
 		if s != "k8s" && s != "ssh" && s != "watch" {
-			return nil, fmt.Errorf("ATUALIZA_SOURCES: unknown source %q (k8s, ssh, watch)", s)
+			return nil, fmt.Errorf("ATUALIZA_SOURCES: each source is k8s, ssh or watch")
 		}
 		c.sources[s] = true
 	}
@@ -117,26 +138,20 @@ func loadConfig() (*config, error) {
 	if c.sources["k8s"] && (c.k8sGitLab == "" || c.k8sProject == "") {
 		return nil, fmt.Errorf("source k8s needs ATUALIZA_K8S_GITLAB and ATUALIZA_K8S_PROJECT")
 	}
-	if c.configFile != "" && (c.rulesFile != "" || c.watchFile != "" || c.sshTargets != "") {
-		return nil, fmt.Errorf("ATUALIZA_CONFIG holds the rules, watch and targets: unset ATUALIZA_RULES, ATUALIZA_WATCH and ATUALIZA_SSH_TARGETS")
+	if c.sources["ssh"] && (c.sshKey == "" || c.sshKnownHosts == "") {
+		return nil, fmt.Errorf("source ssh needs ATUALIZA_SSH_KEY and ATUALIZA_SSH_KNOWN_HOSTS")
 	}
-	if c.sources["ssh"] && ((c.sshTargets == "" && c.configFile == "") || c.sshKey == "" || c.sshKnownHosts == "") {
-		return nil, fmt.Errorf("source ssh needs ATUALIZA_SSH_KEY, ATUALIZA_SSH_KNOWN_HOSTS and the targets (ATUALIZA_CONFIG or ATUALIZA_SSH_TARGETS)")
+	if c.loc, err = time.LoadLocation(e("ATUALIZA_TIMEZONE", "UTC")); err != nil {
+		return nil, fmt.Errorf("ATUALIZA_TIMEZONE: not a known time zone (Area/City, or UTC)")
 	}
-	if c.sources["watch"] && c.watchFile == "" && c.configFile == "" {
-		return nil, fmt.Errorf("source watch needs ATUALIZA_CONFIG or ATUALIZA_WATCH")
-	}
-	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
-		return nil, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
-	}
-	if err := c.parseReport(env("ATUALIZA_REPORT", "daily 9")); err != nil {
+	if err := c.parseReport(e("ATUALIZA_REPORT", "daily 9")); err != nil {
 		return nil, err
 	}
-	if c.cacheTTL, err = time.ParseDuration(env("ATUALIZA_UPSTREAM_TTL", "6h")); err != nil || c.cacheTTL < 0 {
+	if c.cacheTTL, err = time.ParseDuration(e("ATUALIZA_UPSTREAM_TTL", "6h")); err != nil || c.cacheTTL < 0 {
 		return nil, fmt.Errorf("ATUALIZA_UPSTREAM_TTL: a duration like 6h (0 = no cache)")
 	}
 	if _, ok := texts[c.lang]; !ok {
-		return nil, fmt.Errorf("ATUALIZA_LANG: %q (en, pt)", c.lang)
+		return nil, fmt.Errorf("ATUALIZA_LANG: en or pt")
 	}
 	return c, nil
 }
@@ -148,7 +163,7 @@ func (c *config) parseReport(v string) error {
 		c.noReport = true
 		return nil
 	}
-	bad := fmt.Errorf("ATUALIZA_REPORT: %q (daily HOUR, WEEKDAY HOUR or off)", v)
+	bad := fmt.Errorf("ATUALIZA_REPORT: daily HOUR, WEEKDAY HOUR or off")
 	if len(f) != 2 {
 		return bad
 	}
@@ -180,13 +195,22 @@ type Report struct {
 	Notes   []string  `json:"notes,omitempty"`
 }
 
-// userCLI manages the panel's local accounts (ATUALIZA_AUTH=local, or a local provider in
-// ATUALIZA_AUTH_CONFIG): atualiza user add ana editor. It reads the panel's own sign-in config
-// (authConfig), so it manages the accounts the panel signs in with (the provider's id,
-// users_file and totp_level); run it with the panel's environment. Deleting, disabling or
-// demoting an account also revokes the API tokens it made on the web, and a new account under
-// an old name starts with none (goweb 0015).
+// userCLI manages the panel's local accounts (panel.sign_in.type local, or a local provider in
+// the providers file): atualiza user add ana editor. It reads the panel's own sign-in config
+// from atualiza.yaml (authConfig over the file's panel view, read once), so it manages the
+// accounts the panel signs in with (the provider's id, users_file and totp_level); run it with
+// the panel's environment. Deleting, disabling or demoting an account also revokes the API
+// tokens it made on the web, and a new account under an old name starts with none (goweb 0015).
 func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
+	path, err := configPath()
+	if err != nil {
+		return err
+	}
+	l, err := readFile(path)
+	if err != nil {
+		return err
+	}
+	view := l.set.view("panel", os.Getenv)
 	dir := env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data"))
 	// Managing accounts uses neither the public address nor the cookie secret: the CLI does
 	// not need them set (a random secret never equals ATUALIZA_AUTH_KEY).
@@ -195,7 +219,7 @@ func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	getenv := func(k string) string {
-		v := os.Getenv(k)
+		v := view(k)
 		if strings.TrimSpace(v) != "" {
 			return v
 		}
@@ -209,16 +233,16 @@ func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	ac, err := authConfig(getenv, dir)
 	if err != nil {
-		return fmt.Errorf("the panel's sign-in settings: %w", err)
+		return fmt.Errorf("the panel's sign-in settings: %w", fileError(err, "panel", l.set))
 	}
-	l, ok := localProvider(ac)
+	lp, ok := localProvider(ac)
 	if !ok {
-		return errors.New("no local provider in the panel's sign-in (ATUALIZA_AUTH=local, or a local provider in ATUALIZA_AUTH_CONFIG): accounts are managed at the provider")
+		return errors.New("no local provider in the panel's sign-in (panel.sign_in.type local, or a local provider in the providers file): accounts are managed at the provider")
 	}
-	if l.Tokens, err = apiTokens(dir); err != nil {
+	if lp.Tokens, err = apiTokens(dir, view("ATUALIZA_TRUSTED_PROXIES")); err != nil {
 		return err
 	}
-	return l.CLI().Run(args, stdin, stdout)
+	return lp.CLI().Run(args, stdin, stdout)
 }
 
 // commands are the optional parts' subcommands, registered from their own file's init
@@ -240,7 +264,7 @@ func main() {
 		for _, name := range slices.Sorted(maps.Keys(commands)) {
 			fmt.Fprintf(os.Stderr, "       atualiza %s\n", commands[name].usage)
 		}
-		fmt.Fprintf(os.Stderr, "       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nConfiguration by environment (see README).\n\n")
+		fmt.Fprintf(os.Stderr, "       atualiza user list|add|passwd|level|disable|enable|totp-reset ...\n       atualiza token add <name> [--days N] [--scope S]...|list|revoke <id>\n       atualiza db import <atualiza.db>   (into ATUALIZA_DB=postgres://...)\n       atualiza config import [-rules F] [-watch F] [-targets F] > atualiza.yaml | config check <file>\n\nOne round: list what runs, compare with upstream, message what is new.\nSettings in atualiza.yaml (ATUALIZA_CONFIG; see README), secrets in the environment.\n\n")
 		flag.PrintDefaults()
 	}
 	healthcheck := flag.Bool("healthcheck", false, "serve mode: exit 0 if the page answers (for the container)")
@@ -254,7 +278,8 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "token" {
 		// the API's tokens: atualiza token add <name> [--days N] [--scope S]... | list | revoke <id>.
 		// add prints the token once: pipe it straight into the vault.
-		t, err := apiTokens(env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")))
+		// (the failure limit's proxies only matter to the panel's HTTP requests)
+		t, err := apiTokens(env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")), "")
 		if err == nil {
 			err = auth.RunTokenCLI(t, os.Args[2:], os.Stdout)
 		}
@@ -352,7 +377,7 @@ type roundOpts struct {
 	table       bool // print every image
 	print       bool // print the table (the command line)
 	// deliver sends the round's message through the channels set on the page; nil = the
-	// Mastodon account in the environment (ATUALIZA_MASTODON_*), as before 0.6.
+	// Mastodon account of worker.mastodon, as before 0.6.
 	deliver func(ctx context.Context, out outgoing) error
 	// autoReport: the first round at or after the report hour sends the report (the
 	// command line, run from cron). The worker queues the report as a job of its own.

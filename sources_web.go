@@ -10,7 +10,7 @@ import (
 )
 
 // Sources set on the page (Settings → Sources). The Kubernetes manifests in a GitLab
-// repository can be set here and win over ATUALIZA_K8S_*; its token, when the repository
+// repository can be set here and win over worker.k8s; its token, when the repository
 // is private, is the gitlab@<host> credential. The SSH probe stays configured on the host
 // (setup.sh): the page lists its targets and how the last round went, read-only.
 

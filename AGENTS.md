@@ -33,37 +33,39 @@ docker build --build-arg BUILD=local -t atualiza:local .
 ```
 
 Run it: `go run . -dry-run` for one round that touches nothing, `go run . serve` for the panel
-(http://127.0.0.1:8080), `go run . worker` for the rounds. Settings are ATUALIZA_* variables
-(`.env.example`, the README's Install); the lists are `examples/atualiza.yaml` (or the three text
-files beside it).
+(http://127.0.0.1:8080), `go run . worker` for the rounds, each with
+`ATUALIZA_CONFIG=examples/atualiza.yaml`: every setting and the lists are in that file, the
+environment holds only secrets and where the process runs (`.env.example`, the README's Settings).
 
 ## Map
 
 | Path | What it holds |
 |---|---|
-| `main.go` | the CLI: a round (`-dry-run`), `worker`, `serve`, `report-all`, `config`, `db`, `user`, `token`; flags and environment; `-healthcheck` (`healthURL`) |
+| `main.go` | the CLI: a round (`-dry-run`), `worker`, `serve`, `report-all`, `config`, `db`, `user`, `token`; flags; the worker's settings (`loadConfigFrom`); `-healthcheck` (`healthURL`) |
 | `worker.go`, `watch.go` | the schedule and the queue (goweb `jobs`, `workerLease`); a round from start to end |
 | `sources.go`, `sources_web.go`, `sshprobe.go`, `probe/` | what runs: Kubernetes manifests, the SSH probe (read-only forced command) and its installer, sources set on the page |
 | `upstream.go`, `classify.go` | where each image's releases live; the version comparison (port of `versions.py`) |
 | `state.go`, `store.go`, `importdb.go` | announced versions, the database (both engines, `Migrations()`), the SQLite import (`db import`) |
 | `testdb_test.go` | `testDir`: each test's data directory and database, SQLite or (with `GOWEB_TEST_BACKEND=postgres`) PostgreSQL |
-| `config_file.go`, `config_import.go`, `config_status.go` | `atualiza.yaml` or the three text files (decision 0003), `config import`, what the worker last read |
+| `config_file.go`, `config_import.go`, `config_status.go` | `atualiza.yaml`'s lists (decision 0003, kept by 0007), `config import` from the old text files, what the worker last read |
+| `config_settings.go` | `atualiza.yaml`'s settings (decision 0007): `fileKeys` (one key per 0.x variable), the file's view the loaders read, `*_env` rules, `refuseFormerEnv`, the panel's reload and last good copy |
+| `config_v016_test.go`, `config_settings_test.go`, `testdata/production-settings.yaml` | 0.16.3's env readers verbatim, and the tests that production's file builds what they built |
 | `monitors.go`, `web_monitors.go` | web monitors: `validate`, `conflict`, the Monitors page |
 | `notify.go`, `channels_worker.go`, `credentials_worker.go` | message text, channels and sealed credentials on the worker's side |
-| `web.go`, `settings*.go`, `webtexts.go`, `templates/`, `assets/` | the panel: routes, security headers, panic recovery (`recoverPanics`), `renderError`, pages, settings, every page text in pt and en |
-| `auth.go` | sign-in from goweb `auth` (Mastodon roles by default, OIDC or local accounts by `ATUALIZA_AUTH`) |
+| `web.go`, `settings*.go`, `webtexts.go`, `templates/`, `assets/` | the panel: its settings (`loadWebConfigFrom`), routes, security headers, panic recovery (`recoverPanics`), `renderError`, pages, settings, every page text in pt and en |
+| `auth.go` | sign-in from goweb `auth` (Mastodon roles by default, OIDC or local accounts by `panel.sign_in`) |
 | `api.go`, `api_write.go`, `openapi.yaml` | the API: reads, writes (`monitors:write`, `runs:write`), its contract |
 | `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs` (`handleAPIDocs` in `web.go`), people's own read tokens (goweb 0014) |
 | `report.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all`; plugs in from its `init` |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes` | copy of open/gcn/relnotes (its `sync.sh`, never by hand): `/release-notes` |
-| `examples/` | `atualiza.yaml`, `rules`, `watch`, `targets` templates (`TestExamplesParse`) |
-| `docker-compose.yml`, `Dockerfile`, `.env.example`, `contrib/initdb/` | the README's install: web, worker and PostgreSQL from one `.env`, each container given only its own variables (the page gets none of the worker's secrets); the database and role made on first boot. A new variable goes in `.env.example` and in its service's `environment` |
+| `examples/` | `atualiza.yaml` with every key (`TestExampleSetsEveryKey`); `rules`, `watch`, `targets`, the old text files for `config import` (`TestExamplesParse`) |
+| `docker-compose.yml`, `Dockerfile`, `.env.example`, `contrib/initdb/` | the README's install: web, worker and PostgreSQL; `./config` (atualiza.yaml) mounted in both, `./ssh` in the worker only; `.env` holds only secrets, each container given only its own (the page gets none of the worker's); the database and role made on first boot. A new secret goes in `.env.example` and its service's `environment`; a new setting goes in the file |
 | `testdata/` | goldens: the bot's posts, upstream answers |
 | `standard_test.go` | the family's web rules: security headers, nothing inline, panics, body limits, healthcheck, both families, the bot's texts in pt and en |
 | `VISUAL.md` | the visual standard (copy from open/base/ui) |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
-| `docs/decisions/` | decisions that are expensive to change (0001–0006); read them before undoing something that looks odd |
+| `docs/decisions/` | decisions that are expensive to change (0001–0007); read them before undoing something that looks odd |
 
 ## Rules a change must keep
 
@@ -76,14 +78,25 @@ the decision that says why. Rules 20–30 are atualiza's own.
    goweb, `go get gitlab.gutocarvalho.net/open/base/goweb@vX` here. What the messages say stays
    here (`notify.go`, `channels_worker.go`). The look is the exception: copied from open/base/ui
    (rule 17).
-2. **Config — differs: lists in a file, everything else in the environment** (decision 0003; the
-   template's is YAML first, goweb 0011). `ATUALIZA_CONFIG` names `atualiza.yaml` with the
-   operator's lists (`targets`, `skip`, `rules`, `watch`), decoded strictly; the three text files
-   (`ATUALIZA_RULES`, `ATUALIZA_WATCH`, `ATUALIZA_SSH_TARGETS`) stay supported, and setting both
-   forms is refused at start (`TestConfigEnvExclusive`). Scalars and every secret stay ATUALIZA_*
-   variables, checked at start with a message that says what is expected. Nothing
-   instance-specific in the code (rule 21). How the two forms stay equal and how the worker
-   reloads is rule 26.
+2. **Config is YAML first** (decision 0007, superseding 0003; goweb 0011). `ATUALIZA_CONFIG`
+   names `atualiza.yaml`: every setting that is not a secret (top-level keys for both processes,
+   `worker:`, `panel:`) and the operator's lists (`targets`, `skip`, `rules`, `watch`), decoded
+   strictly by both processes. Each key stands for one `ATUALIZA_*` variable of 0.x (`fileKeys`)
+   and goes through that variable's checks: the loaders read the file's view (`view`), never
+   `os.Getenv`. **No fallback since 1.0:** a former setting variable in the environment stops the
+   start, naming the variable and the key, never the value (`TestFormerVariablesRefused`); a key
+   the file leaves out takes its default (`TestFileIsTheOnlySource`). The environment keeps
+   `envOnly` (where the process runs, the database, the fixed secrets) and the variables a
+   configuration names; `TestEveryVariableIsAKeyOrEnvOnly` fails on any other `ATUALIZA_*` in the
+   code. Other secrets keep their variable; a `*_env` key may name another, never another
+   `ATUALIZA_*`, a `VIGIA_CENTRAL_*` one or one a second key names (`TestSecretEnvRules`). Errors
+   name the key and never a value (`TestErrorsNeverShowValues`). Production's file must build
+   what 0.16.3 built from its variables (`TestProductionWorkerSame016`,
+   `TestProductionPanelSame016`, against `config_v016_test.go`): don't edit those readers.
+   Reload: the worker takes lists at once, the panel `lang`; the rest is named as waiting for a
+   restart (`TestWorkerSettingsWaitForRestart`, `TestPanelConfigReload`). A new setting: a
+   `fileKeys` entry and a field in `config_settings.go`, its loader, `examples/atualiza.yaml`.
+   Nothing instance-specific in the code (rule 21). How the lists are read and reloaded is rule 26.
 3. **Both databases** (goweb 0010; decision 0002). `ATUALIZA_DB` is a postgres:// DSN or a SQLite
    path. SQL is written once: `?` placeholders through the store's `rdb`/`rtx` (rebound on
    PostgreSQL). A new PostgreSQL table or column is a new migration in
@@ -93,7 +106,9 @@ the decision that says why. Rules 20–30 are atualiza's own.
    migration goes at the end. Every store test runs on both (`testDir` in `testdb_test.go`;
    `GOWEB_TEST_BACKEND=postgres` with `GOWEB_TEST_POSTGRES`); CI runs both.
 4. **Sign-in is goweb's** (goweb 0003, 0004, 0007). Here: Mastodon roles by default, any OIDC
-   provider, or local accounts (`ATUALIZA_AUTH`); everyone let in sees the panel (viewer and up,
+   provider, or local accounts (`panel.sign_in`, one key per variable `auth.FromEnv` reads; goweb's
+   providers file stays its own file, `panel.sign_in.providers_file`, and its provider ids are
+   never renamed); everyone let in sees the panel (viewer and up,
    `TestWebLoginAndTable`, `TestWebRoleDenied`, `TestWebLocalAccounts`). A form that changes
    something goes through `limitBody` and goweb's `CSRF` (`s.form`). Never write sign-in code here.
 5. **Accounts end with their tokens** (goweb 0015). `atualiza user` runs goweb's local `CLI()`
@@ -101,7 +116,8 @@ the decision that says why. Rules 20–30 are atualiza's own.
    tokens it made on the web (`TestUserDeleteRevokesTokens`). The CLI's accounts come from the
    panel's own sign-in config (`authConfig` in `web.go`, its local provider by `localProvider`),
    so the provider's id, `users_file` and `totp_level` are the panel's, and it refuses without a
-   local provider (`TestUserCLI`, provider id `team`): run it with the panel's environment.
+   local provider (`TestUserCLI`, provider id `team`): run it with the panel's file and
+   environment.
    Revoked sessions persist in `sessions.json` in `ATUALIZA_AUDIT_DIR`
    (`TestLogoutEndsTheSession`).
 6. **The API follows goweb's standard** (goweb 0008, 0009,
@@ -130,15 +146,16 @@ the decision that says why. Rules 20–30 are atualiza's own.
 11. **No internal detail on a page or in an API answer.** Errors are logged; the visitor gets the
     translated status (`renderError`), the API `internal` (`apiFail`). Panics cost one request a
     500 (`TestPanicIsContained`).
-12. **Reporting to vigia stays in `report.go` — differs: set by environment** (goweb 0013;
-    decision 0005). It plugs in from its `init`: its queue table (`optionalSQLite`/`optionalPG`,
-    after the store's), its start in the worker (`workerStarts`, which hooks `Store.afterRound`)
-    and `report-all` (`commands`); nothing else calls it (`TestReportingPlugsIn`). **To remove
-    it:** delete `report.go` and `report_test.go` and the `ATUALIZA_VIGIA_CENTRAL_*` lines in
-    `.env.example` and the worker's `environment` in `docker-compose.yml`.
-    Off without `ATUALIZA_VIGIA_CENTRAL_URL` (https, or http to loopback);
-    `ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV` names the variable with the token (`VIGIA_CENTRAL_*`), read
-    by the worker only, never in a log or an error. The worker queues the round (kind `round`,
+12. **Reporting to vigia stays in `report.go`** (goweb 0013; decision 0005). It plugs in from
+    its `init`: its queue table (`optionalSQLite`/`optionalPG`, after the store's), its start in
+    the worker (`workerStarts`, which hooks `Store.afterRound`), `report-all` (`commands`) and its
+    keys in atualiza.yaml (`fileKeys`, `fileHooks`: `worker.vigia_central.*`); nothing else calls
+    it (`TestReportingPlugsIn`). **To remove it:** delete `report.go` and `report_test.go`, the
+    `VigiaCentral` line in `workerYAML`, `worker.vigia_central` in `examples/atualiza.yaml` and
+    `VIGIA_CENTRAL_TOKEN` in `.env.example` and `docker-compose.yml`.
+    Off without `worker.vigia_central.url` (https, or http to loopback); `token_env` names the
+    variable with the token (`VIGIA_CENTRAL_*`), read by the worker only, never in a log or an
+    error. The worker queues the round (kind `round`,
     one key `last`) after the state is saved; a dry run queues nothing and a failed queue never
     fails a round. One function (`panelUpdates`, in `state.go`) builds the page's table and what
     is sent, fitted to the platform's limits (`TestRoundReportsToCentral`, `TestCentralRoundFits`,
@@ -156,7 +173,7 @@ the decision that says why. Rules 20–30 are atualiza's own.
 17. **The look is [VISUAL.md](VISUAL.md)**, from open/base/ui: `assets/style.css`, `assets/fonts/`
     and `VISUAL.md` are ui's copies (its `sync.sh`, never edited here) and its `check.sh` must
     pass; app rules go in `assets/atualiza.css` (`TestWebAssets`, `TestFontsServed`).
-    `ATUALIZA_FAMILY` (`bolha` yellow, `gcn` red; an environment variable, rule 2) sets the accent
+    `panel.family` (`bolha` yellow, `gcn` red; rule 2) sets the accent
     (`TestFamily`).
 18. **Tests run in CI for real**, offline (every upstream, GitLab, Mastodon and SSH host faked),
     on both databases. A test skipped in CI is a gap. A behaviour change comes with its test.
@@ -166,8 +183,7 @@ the decision that says why. Rules 20–30 are atualiza's own.
     The first cases in `TestClassify` come from running that script: don't change them to make a
     new rule pass. New behaviour gets new cases, marked as not in versions.py.
 21. **Nothing instance-specific in the code.** Hosts, repositories, accounts, upstream exceptions:
-    all in environment variables and the config file (`examples/`: `atualiza.yaml`, or the three
-    text files). A rule that only makes sense for one deployment belongs in that deployment's
+    all in the config file (`examples/atualiza.yaml`). A rule that only makes sense for one deployment belongs in that deployment's
     config.
 22. **The probe stays read-only and self-limiting.** It runs as root through a forced command, so
     it never takes arguments, never writes outside its lock file, and must give up (not wait)
@@ -180,9 +196,9 @@ the decision that says why. Rules 20–30 are atualiza's own.
     secret back; secrets never go in job payloads, results, logs or pages
     (`TestCredentialsPage`, `TestNotificationsPage`). The worker re-checks every value the page
     wrote before using it.
-26. **The YAML and the three files mean the same thing** (decision 0003): a YAML entry becomes
-    the line the text file would hold and goes through the same parser (`config_file.go`); never
-    add a check to one form only. `config import` refuses a YAML that does not read back to the
+26. **The YAML's lists mean what the old text files meant** (decisions 0003, 0007): a YAML entry
+    becomes the line the text file would hold and goes through the same parser
+    (`config_file.go`); never add a check to one form only. `config import` refuses a YAML that does not read back to the
     same lists (`TestConfigImportMatchesTextFiles`). The worker takes a changed file only if it
     loads (goweb `confkit.Reloader`, last good copy in the database) and merges web monitors
     into a copy of the file's lists (`TestWorkerConfigReload`).

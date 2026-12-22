@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -47,55 +48,56 @@ type webConfig struct {
 	sessionTTL                time.Duration
 	dataDir, auditDir, lang   string
 	family                    string
-	site, siteURL             string // who runs it, in the kicker and footer (ATUALIZA_SITE, _SITE_URL)
-	rulesFile, watchFile      string // listed read-only on /monitors, when the page can read them
-	monitorsFile              string // monitors added on the web (ATUALIZA_MONITORS, default <audit dir>/monitors.json)
+	site, siteURL             string // who runs it, in the kicker and footer (panel.site, panel.site_url)
+	monitorsFile              string // monitors added on the web (panel.monitors_file, default <audit dir>/monitors.json)
+	trustedProxies            string // panel.trusted_proxies, for the API tokens' failure limit
 	loc                       *time.Location
-	auth                      auth.Config // from ATUALIZA_AUTH and friends (open/gcn/goweb)
+	auth                      auth.Config // from panel.sign_in (open/base/goweb)
 }
 
-func loadWebConfig() (webConfig, error) {
+// loadWebConfigFrom builds the panel's config from get, the file's panel view
+// (config_settings.go). Errors never quote a value.
+func loadWebConfigFrom(get func(string) string) (webConfig, error) {
+	e := func(k, def string) string {
+		if v := get(k); v != "" {
+			return v
+		}
+		return def
+	}
 	c := webConfig{
-		listen:  env("ATUALIZA_LISTEN", ":8080"),
-		dataDir: env("ATUALIZA_DATA", "/data"),
+		listen:  e("ATUALIZA_LISTEN", ":8080"),
+		dataDir: e("ATUALIZA_DATA", "/data"),
 		// the page only reads the rounds' data (mount it read-only); the access log and the
 		// local accounts are what it writes, in a directory of its own
-		auditDir:  env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")),
-		lang:      env("ATUALIZA_LANG", "en"),
-		family:    env("ATUALIZA_FAMILY", "bolha"),
-		site:      env("ATUALIZA_SITE", "bolha.io"),
-		siteURL:   env("ATUALIZA_SITE_URL", "https://bolha.io"),
-		rulesFile: env("ATUALIZA_RULES", ""),
-		watchFile: env("ATUALIZA_WATCH", ""),
+		auditDir:       e("ATUALIZA_AUDIT_DIR", e("ATUALIZA_DATA", "/data")),
+		lang:           e("ATUALIZA_LANG", "en"),
+		family:         e("ATUALIZA_FAMILY", "bolha"),
+		site:           e("ATUALIZA_SITE", "bolha.io"),
+		siteURL:        e("ATUALIZA_SITE_URL", "https://bolha.io"),
+		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
 	}
-	c.monitorsFile = env("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
+	c.monitorsFile = e("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
 	var err error
-	if c.auth, err = authConfig(os.Getenv, c.auditDir); err != nil {
+	if c.auth, err = authConfig(get, c.auditDir); err != nil {
 		return c, err
 	}
-	if c.loc, err = time.LoadLocation(env("ATUALIZA_TIMEZONE", "UTC")); err != nil {
-		return c, fmt.Errorf("ATUALIZA_TIMEZONE: %w", err)
+	if c.loc, err = time.LoadLocation(e("ATUALIZA_TIMEZONE", "UTC")); err != nil {
+		return c, fmt.Errorf("ATUALIZA_TIMEZONE: not a known time zone (Area/City, or UTC)")
 	}
 	if _, ok := texts[c.lang]; !ok {
-		return c, fmt.Errorf("ATUALIZA_LANG: %q (en, pt)", c.lang)
+		return c, fmt.Errorf("ATUALIZA_LANG: en or pt")
 	}
 	if c.family != "bolha" && c.family != "gcn" {
-		return c, fmt.Errorf("ATUALIZA_FAMILY: %q (bolha, gcn)", c.family)
+		return c, fmt.Errorf("ATUALIZA_FAMILY: bolha or gcn")
 	}
 	return c, nil
 }
 
-// authConfig is the sign-in from ATUALIZA_AUTH and friends (or ATUALIZA_AUTH_CONFIG): the
-// panel's and `atualiza user`'s, so both see the same local provider, its id and its file.
-// ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL (the bot's instance).
+// authConfig is the sign-in from panel.sign_in (goweb's auth.FromEnv over the file's view, or
+// its providers file): the panel's and `atualiza user`'s, so both see the same local provider,
+// its id and its file.
 func authConfig(getenv func(string) string, auditDir string) (auth.Config, error) {
-	withInstance := func(k string) string {
-		if k == "ATUALIZA_INSTANCE" && getenv(k) == "" {
-			return getenv("ATUALIZA_MASTODON_URL")
-		}
-		return getenv(k)
-	}
-	return auth.FromEnv("ATUALIZA", withInstance, auditDir)
+	return auth.FromEnv("ATUALIZA", getenv, auditDir)
 }
 
 // localProvider is the first local accounts provider of a sign-in config, if it has one.
@@ -120,10 +122,21 @@ type server struct {
 	tmpl     *template.Template
 	auth     *auth.Auth
 	authKind string
-	tokens   *auth.Tokens // the API's tokens (atualiza token ...)
+	tokens   *auth.Tokens           // the API's tokens (atualiza token ...)
+	lang     atomic.Pointer[string] // the default language from a reloaded file (liveLang)
 }
 
 func newServer(cfg webConfig) (*server, error) {
+	st, err := openStore(dbPath(cfg.dataDir), false)
+	if err != nil {
+		return nil, err
+	}
+	return newServerOn(cfg, st)
+}
+
+// newServerOn is newServer on a database already open (serve opens it first: the file's last
+// good copy lives there).
+func newServerOn(cfg webConfig, st *Store) (*server, error) {
 	a, err := openAudit(cfg.auditDir)
 	if err != nil {
 		return nil, err
@@ -144,10 +157,6 @@ func newServer(cfg webConfig) (*server, error) {
 	if err == nil {
 		t, err = t.Parse(apidocs.Template) // the API page (goweb apidocs)
 	}
-	if err != nil {
-		return nil, err
-	}
-	st, err := openStore(dbPath(cfg.dataDir), false)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +187,7 @@ func newServer(cfg webConfig) (*server, error) {
 	if s.auth, err = s.newAuth(); err != nil {
 		return nil, err
 	}
-	if s.tokens, err = apiTokens(s.cfg.auditDir); err != nil {
+	if s.tokens, err = apiTokens(s.cfg.auditDir, s.cfg.trustedProxies); err != nil {
 		return nil, err
 	}
 	// the accounts page revokes the API tokens a local account made when it is disabled or
@@ -345,7 +354,7 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 			return l
 		}
 	}
-	return s.cfg.lang
+	return s.liveLang()
 }
 
 func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
@@ -507,12 +516,30 @@ func (a *auditLog) write(account, role, event, page string) {
 
 // serve runs the web page until SIGINT/SIGTERM, then lets the requests in flight finish.
 func serve() error {
-	cfg, err := loadWebConfig()
+	path, err := configPath()
 	if err != nil {
 		return err
 	}
-	s, err := newServer(cfg)
+	// the database first: the file's last good copy lives there
+	st, err := openStore(dbPath(env("ATUALIZA_DATA", "/data")), false)
 	if err != nil {
+		return err
+	}
+	pc, err := openPanelConfig(path, st)
+	if err != nil {
+		st.Close()
+		return err
+	}
+	l, status := pc.rl.Current()
+	cfg, err := l.panel(os.Getenv)
+	if err != nil { // the reloader accepted it a moment ago: only a racing environment gets here
+		st.Close()
+		return err
+	}
+	startLog(path, status, l.set, "panel")
+	s, err := newServerOn(cfg, st)
+	if err != nil {
+		st.Close()
 		return err
 	}
 	srv := &http.Server{
@@ -526,6 +553,8 @@ func serve() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go pc.rl.Run(ctx, configEvery, func(l *loadedFile) { s.applyConfig(pc, l) },
+		func(err error) { log.Printf("config: %s refused, keeping the one in force: %v", path, err) })
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

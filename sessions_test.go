@@ -62,10 +62,11 @@ func TestUserDeleteRevokesTokens(t *testing.T) {
 		t.Fatalf("the token reads: %d", code)
 	}
 	t.Setenv("ATUALIZA_AUDIT_DIR", dir)
+	useFileFromEnv(t, t.TempDir(), "panel", "")
 	if err := userCLI([]string{"delete", "vi"}, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := apiTokens(dir)
+	tokens, err := apiTokens(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,8 @@ func TestUserCLI(t *testing.T) {
 	}
 	run := func(args ...string) (string, error) {
 		var out strings.Builder
-		err := userCLI(args, strings.NewReader("a good long password\n"), &out)
+		var err error
+		withFileFromEnv(t, "panel", func() { err = userCLI(args, strings.NewReader("a good long password\n"), &out) })
 		return out.String(), err
 	}
 	if _, err := run("add", "ana", "admin", "--password-stdin"); err != nil {
@@ -116,7 +118,7 @@ func TestUserCLI(t *testing.T) {
 	if out, err := run("list"); err != nil || !strings.Contains(out, "ana") {
 		t.Fatalf("list: %v %q", err, out)
 	}
-	tk, err := apiTokens(dir)
+	tk, err := apiTokens(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestUserCLI(t *testing.T) {
 
 	// No local provider: accounts are managed at the provider, the CLI says so (and never
 	// writes a users.json nobody signs in with). Mastodon from the file, then from the
-	// variables (ATUALIZA_INSTANCE falls back to ATUALIZA_MASTODON_URL, as on the panel).
+	// settings (panel.sign_in.*).
 	t.Setenv("X_ID", "id")
 	t.Setenv("X_SECRET", "secret")
 	write("auth:\n  providers:\n    - {id: m, type: mastodon, instance: https://bolha.us, client_id_env: X_ID, client_secret_env: X_SECRET, roles: {Admins: admin}}\n")
@@ -140,8 +142,7 @@ func TestUserCLI(t *testing.T) {
 		t.Fatalf("a file without a local provider: %v", err)
 	}
 	t.Setenv("ATUALIZA_AUTH_CONFIG", "")
-	t.Setenv("ATUALIZA_INSTANCE", "")
-	t.Setenv("ATUALIZA_MASTODON_URL", "https://bolha.us")
+	t.Setenv("ATUALIZA_INSTANCE", "https://bolha.us")
 	t.Setenv("ATUALIZA_CLIENT_ID", "id")
 	t.Setenv("ATUALIZA_CLIENT_SECRET", "secret")
 	t.Setenv("ATUALIZA_ROLES", "Admins=admin")

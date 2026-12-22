@@ -1,6 +1,7 @@
 # 0003. One YAML file for the operator's lists
 
-- Status: Accepted
+- Status: Superseded by [0007](0007-settings-in-yaml.md) (its lists part stays: the four lists,
+  one parser for both forms, `config import`, the worker's reload and last good copy)
 - Date: 2026-12-17
 
 ## Context

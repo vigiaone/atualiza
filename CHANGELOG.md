@@ -5,6 +5,102 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.0.0 — 2026-12-21
+
+**Breaking: every setting moves into `atualiza.yaml`.** Read *Adopting the file* before
+upgrading: with 0.x's environment, 1.0 does not start.
+
+### Changed
+- **Every setting that is not a secret is a key of `atualiza.yaml`**, the file that already held
+  the lists (decision 0007, superseding 0003). Top-level keys are for both processes (`lang`,
+  `timezone`), `worker:` for the worker, `panel:` for the panel; both read the same file
+  (`ATUALIZA_CONFIG`, now required). Each key stands for one `ATUALIZA_*` variable of 0.x and
+  is checked as that variable was; `examples/atualiza.yaml` names every key, and the README's
+  Settings maps each one to its old variable.
+- **The environment keeps only secrets and where a process runs:** `ATUALIZA_CONFIG`,
+  `ATUALIZA_LISTEN`, `ATUALIZA_DATA`, `ATUALIZA_AUDIT_DIR`, `ATUALIZA_DB`, `ATUALIZA_SECRET`,
+  `ATUALIZA_AUTH_KEY`, `ATUALIZA_WORKER_KEY`, the tokens (`ATUALIZA_MASTODON_TOKEN`,
+  `ATUALIZA_GITHUB_TOKEN`, `ATUALIZA_K8S_TOKEN`, `ATUALIZA_PUSH_URL`, `ATUALIZA_CLIENT_SECRET`)
+  and the variables a configuration names (`VIGIA_CENTRAL_TOKEN`, a providers file's
+  `client_id_env`/`client_secret_env`). A token may live under another name: the file's `*_env`
+  key names it (`worker.mastodon.token_env: MY_TOKEN`), never another `ATUALIZA_*` variable, a
+  `VIGIA_CENTRAL_*` one or one another key names.
+- **A setting left in the environment stops the start**, with a message naming the variable and
+  the key to set instead, never the value. An empty variable does not count.
+- The file is read again while running: the worker takes new lists at once, the panel a new
+  `lang`; other changes are logged as `restart to apply <keys>`. A refused file keeps the one in
+  force; the panel keeps its own last good copy in the database (no migration), so a restart on
+  a broken file starts on it.
+- **Removed:** the three text files as settings (`ATUALIZA_RULES`, `ATUALIZA_WATCH`,
+  `ATUALIZA_SSH_TARGETS`; `atualiza config import` still turns them into the YAML's lists), and
+  two fallbacks between variables: `worker.report_url` no longer defaults to the panel's address
+  and `panel.sign_in.mastodon.instance` no longer to the bot's instance.
+- `docker-compose.yml` mounts `./config` in both containers and the SSH key from `./ssh` in the
+  worker only; `.env.example` holds only secrets.
+
+### Adopting the file
+
+In one deploy, for each container: move the settings into `atualiza.yaml`, remove their
+variables, mount the file's directory, then start 1.0. Mount the directory, not the file (a file
+replaced with `mv` is seen only through its directory), read-only, readable by uid 65532, and
+never the directory of your secret env files. Each variable becomes the key the README's
+Settings table names; lists become YAML lists (`ATUALIZA_SOURCES=k8s ssh watch` →
+`sources: [k8s, ssh, watch]`), `ATUALIZA_INFRA=yes` → `infra: true`, and
+`ATUALIZA_AUTH_CONFIG` → `panel.sign_in.providers_file` (the providers file itself, its ids and
+its `*_env` names stay as they are). `atualiza config check atualiza.yaml` checks the file's
+shape before the start. A 0.x worker refuses a file with the new sections, so the image and the
+file change together; to roll back, restore the 0.x image, environment and a lists-only file.
+
+**gcn production (infra-config `atualiza/`), kuma:**
+
+1. `atualiza.yaml` (shipped by setup.sh to `/etc/atualiza/conf/atualiza.yaml`): add above the
+   lists
+
+   ```yaml
+   lang: pt
+   timezone: America/Sao_Paulo
+   worker:
+     sources: [k8s, ssh, watch]
+     report: daily 9
+     report_url: https://atualiza.gutocarvalho.net
+     monitors_file: /web/monitors.json
+     k8s: {gitlab: https://gitlab.gutocarvalho.net, project: open/gcn/k8s-config}
+     ssh: {key_file: /config/id_ed25519, known_hosts_file: /config/known_hosts}
+     mastodon: {url: https://bolha.us, notify_to: [gutocarvalho]}
+     vigia_central: {url: https://app.vigia.one, token_env: VIGIA_CENTRAL_TOKEN, instance_name: atualiza (kuma)}
+   panel:
+     base_url: https://atualiza.gutocarvalho.net
+     family: gcn
+     site: gutocarvalho.net
+     site_url: https://gutocarvalho.net
+     monitors_file: /monitors/monitors.json
+     trusted_proxies: [172.31.250.0/24]
+     sign_in: {providers_file: /auth/auth.yaml}
+   ```
+
+   (`testdata/production-settings.yaml` holds the same; the tests build from it what 0.16.3
+   built from the scripts' variables, worker and panel.) `notify_to` replaces setup.sh's
+   `ATUALIZA_NOTIFY_TO` override: change the file instead.
+2. **setup.sh (worker):** `/etc/atualiza/env` keeps only `ATUALIZA_CONFIG=/config/conf/atualiza.yaml`
+   and `ATUALIZA_MASTODON_TOKEN`, plus the optional `ATUALIZA_PUSH_URL` and `ATUALIZA_GITHUB_TOKEN`
+   lines. Remove `ATUALIZA_SOURCES`, `_K8S_GITLAB`, `_K8S_PROJECT`, `_SSH_KEY`, `_SSH_KNOWN_HOSTS`,
+   `_MASTODON_URL`, `_NOTIFY_TO`, `_LANG`, `_TIMEZONE`, `_REPORT`, and the `ATUALIZA_REPORT_URL`
+   and `ATUALIZA_MONITORS` lines. `central.env` keeps only `VIGIA_CENTRAL_TOKEN` (its URL,
+   `_TOKEN_ENV` and `ATUALIZA_INSTANCE_NAME` lines go: they are in the file). `db.env` and
+   `worker.env` stay. Without the token the worker logs `not reporting` and runs as before,
+   so the file may always carry `vigia_central`. Mounts stay (`/etc/atualiza:/config:ro` already holds `conf/`), the dry run
+   too. Pin the 1.0.0 image.
+3. **web-gcn-setup.sh (panel):** `web-gcn.env` keeps only `ATUALIZA_CONFIG=/config/conf/atualiza.yaml`,
+   `ATUALIZA_SECRET`, `ATUALIZA_AUTH_KEY`, `ATUALIZA_DATA=/data`, `ATUALIZA_AUDIT_DIR=/audit` and
+   step 6's `ATUALIZA_LOGIN_CLIENT_ID` and `ATUALIZA_LOGIN_CLIENT_SECRET`. Remove `ATUALIZA_AUTH`,
+   `_TOTP_LEVEL`, `_BASE_URL`, `_TRUSTED_PROXIES`, `_FAMILY`, `_SITE`, `_SITE_URL`, `_LANG`,
+   `_TIMEZONE`, `_MONITORS`, and step 6's `ATUALIZA_AUTH_CONFIG` line (now `providers_file`).
+   `docker create atualiza-web-gcn` gains `-v /etc/atualiza/conf:/config/conf:ro`. Since the
+   file names `/auth/auth.yaml` always, step 6 must always write `auth-gcn.yaml` and mount it:
+   without the OIDC client, with the `local` provider alone (same id and settings), instead of
+   falling back to `ATUALIZA_AUTH=local`. Provider ids `local` and `vigia` do not change. Pin the
+   1.0.0 image.
+
 ## 0.16.3 — 2026-12-21
 
 ### Fixed

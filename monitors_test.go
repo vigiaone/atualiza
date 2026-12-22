@@ -123,22 +123,17 @@ func monitorsServer(t *testing.T) (*httptest.Server, string, *auth.Local) {
 	return monitorsServerWith(t, true)
 }
 
-// monitorsServerWith: rulesFile false is a page with ATUALIZA_CONFIG on the worker (no file
-// mounted: the page shows what the worker publishes).
+// monitorsServerWith: rulesFile true has the worker publish one rule from its file (the page
+// lists what the worker publishes); false, nothing published yet.
 func monitorsServerWith(t *testing.T, rulesFile bool) (*httptest.Server, string, *auth.Local) {
 	dir := testDir(t)
 	writeJSON(filepath.Join(dir, "report.json"), Report{At: time.Now()})
 	writeJSON(filepath.Join(dir, "state.json"), State{})
-	os.WriteFile(filepath.Join(dir, "rules"), []byte("# comment\nghcr.io/techarohq/anubis   github   TecharoHQ/anubis\n"), 0o600)
 	for k, v := range map[string]string{
 		"ATUALIZA_AUTH": "local", "ATUALIZA_BASE_URL": "https://x.example", "ATUALIZA_SECRET": strings.Repeat("s", 32),
 		"ATUALIZA_AUTH_KEY": strings.Repeat("k", 32), "ATUALIZA_DATA": dir, "ATUALIZA_LANG": "en",
-		"ATUALIZA_RULES": filepath.Join(dir, "rules"),
 	} {
 		t.Setenv(k, v)
-	}
-	if !rulesFile {
-		t.Setenv("ATUALIZA_RULES", "")
 	}
 	l, err := auth.LocalFromEnv("ATUALIZA", os.Getenv, dir)
 	if err != nil {
@@ -149,7 +144,7 @@ func monitorsServerWith(t *testing.T, rulesFile bool) (*httptest.Server, string,
 			t.Fatal(err)
 		}
 	}
-	cfg, err := loadWebConfig()
+	cfg, err := loadWebConfigFrom(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +155,12 @@ func monitorsServerWith(t *testing.T, rulesFile bool) (*httptest.Server, string,
 	s, err := newServer(cfg)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if rulesFile {
+		seen := filesSeen{Path: "/conf/atualiza.yaml", Rules: []string{"ghcr.io/techarohq/anubis github TecharoHQ/anubis"}, Watch: []string{}, SeenAt: time.Now()}
+		if err := s.st.putJSON(s.st.db, "files_seen", seen); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ts.Config.Handler = s.routes()
 	return ts, dir, l
