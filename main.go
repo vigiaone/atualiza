@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
 	_ "time/tzdata" // the image has no zone files
 )
 
@@ -301,17 +302,20 @@ func main() {
 		}
 	}
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
-		log.SetFlags(log.LstdFlags)
+		logkit.Init("atualiza-worker", version) // one JSON object per line (goweb 0018)
 		os.Exit(runWorker(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
 		flag.Parse()
-		log.SetFlags(0)
 		if *healthcheck {
 			os.Exit(probeHealth(env("ATUALIZA_LISTEN", ":8080")))
 		}
-		log.Fatal(serve())
+		logkit.Init("atualiza", version)
+		if err := serve(); err != nil {
+			logkit.Fatal(err)
+		}
+		return
 	}
 	flag.Parse()
 	if *showVersion {

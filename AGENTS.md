@@ -57,6 +57,7 @@ environment holds only secrets and where the process runs (`panel.env.example`,
 | `web.go`, `settings*.go`, `webtexts.go`, `templates/`, `assets/` | the panel: its settings (`loadWebConfigFrom`), routes, security headers, panic recovery (`recoverPanics`), `renderError`, pages, settings, every page text in pt and en |
 | `auth.go` | sign-in from goweb `auth` (Mastodon roles by default, OIDC or local accounts by `panel.sign_in`) |
 | `api.go`, `api_write.go`, `openapi.yaml` | the API: reads, writes (`monitors:write`, `runs:write`), its contract |
+| `metrics_test.go` | `/metrics` (goweb `metrics`, its decision 0018): only on the `panel.metrics.listen` listener, never on the app's port; labels are route patterns and check names, never a path. `newMetrics` and `health` are beside the health route; `logkit.Init` in the server and worker modes makes the log JSON |
 | `apidocs_test.go`, `templates/apidocs.html` | `/api-docs`, the menu's API page: goweb `apidocs` (`handleAPIDocs` in `web.go`), people's own read tokens (goweb 0014) |
 | `report.go` | reporting each round to a central platform (goweb `report`, decision 0005): what is sent, its limits, `report-all`; plugs in from its `init` |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |

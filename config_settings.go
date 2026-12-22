@@ -14,6 +14,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 )
 
 // The settings in atualiza.yaml (decision 0007): since 1.0 every setting that is not a secret
@@ -89,6 +90,9 @@ type panelYAML struct {
 	MonitorsFile   *string     `yaml:"monitors_file"`
 	TrustedProxies []string    `yaml:"trusted_proxies"`
 	SignIn         *signInYAML `yaml:"sign_in"`
+	// Metrics is the /metrics listener (goweb metrics, its decision 0018). The panel's alone: the
+	// worker runs on the host's network, where ":9090" would be every interface.
+	Metrics metrics.Config `yaml:"metrics"`
 }
 
 // signInYAML is goweb's sign-in, one key per variable auth.FromEnv reads (as in centraliza and
@@ -187,6 +191,7 @@ var fileKeys = []fileKey{
 	{key: "panel.sign_in.mastodon.instance", env: "ATUALIZA_INSTANCE"},
 	{key: "panel.sign_in.local.users_file", env: "ATUALIZA_USERS_FILE"},
 	{key: "panel.sign_in.local.totp_level", env: "ATUALIZA_TOTP_LEVEL"},
+	{key: "panel.metrics.listen", env: "ATUALIZA_METRICS_LISTEN"},
 }
 
 // envOnly are the variables that stay in the environment (TestEveryVariableIsAKeyOrEnvOnly).
@@ -450,6 +455,12 @@ func parseSettings(y *configYAML) (fileSettings, error) {
 		p.str("panel.site", pn.Site)
 		p.str("panel.site_url", pn.SiteURL)
 		p.str("panel.monitors_file", pn.MonitorsFile)
+		if pn.Metrics.Listen != "" {
+			p.f.set["panel.metrics.listen"] = pn.Metrics.Listen
+		}
+		if err := pn.Metrics.Check(); err != nil {
+			p.errs = append(p.errs, fmt.Errorf("panel.%w", err))
+		}
 		p.lst("panel.trusted_proxies", ",", pn.TrustedProxies, true)
 		for i, e := range pn.TrustedProxies { // goweb's error quotes the entry; say which one instead
 			if _, err := auth.ParseProxies(e); err != nil {

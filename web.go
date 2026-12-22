@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -52,7 +54,8 @@ type webConfig struct {
 	monitorsFile              string // monitors added on the web (panel.monitors_file, default <audit dir>/monitors.json)
 	trustedProxies            string // panel.trusted_proxies, for the API tokens' failure limit
 	loc                       *time.Location
-	auth                      auth.Config // from panel.sign_in (open/base/goweb)
+	auth                      auth.Config    // from panel.sign_in (open/base/goweb)
+	metrics                   metrics.Config // panel.metrics: the /metrics listener; off when empty
 }
 
 // loadWebConfigFrom builds the panel's config from get, the file's panel view
@@ -75,6 +78,7 @@ func loadWebConfigFrom(get func(string) string) (webConfig, error) {
 		site:           e("ATUALIZA_SITE", "bolha.io"),
 		siteURL:        e("ATUALIZA_SITE_URL", "https://bolha.io"),
 		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
+		metrics:        metrics.Config{Listen: get("ATUALIZA_METRICS_LISTEN")},
 	}
 	c.monitorsFile = e("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
 	var err error
@@ -250,7 +254,7 @@ func (s *server) recoverPanics(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			log.Printf("panic: %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+			slog.Error("panic", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
 			s.panicPage(w, r)
 		}()
 		next.ServeHTTP(w, r)
@@ -542,9 +546,10 @@ func serve() error {
 		st.Close()
 		return err
 	}
+	m := s.newMetrics()
 	srv := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           s.routes(),
+		Handler:           m.HTTP(s.routes()),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -563,6 +568,10 @@ func serve() error {
 			log.Printf("shutdown: %v", err)
 		}
 	}()
+	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
+		st.Close()
+		return err
+	}
 	log.Printf("atualiza %s serving on %s", version, cfg.listen)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

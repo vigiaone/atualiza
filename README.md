@@ -20,6 +20,7 @@ one central platform.
 - [Development](#development)
 - [Versions](#versions)
 - [Bot account](#bot-account)
+- [Metrics and logs](#metrics-and-logs)
 - [License](#license)
 
 ## How it works
@@ -700,6 +701,16 @@ example compose uses `latest`. What changed in each one:
 ## Bot account
 
 ![avatar](docs/bot-avatar.png)
+
+## Metrics and logs
+
+With `panel.metrics.listen` set in `atualiza.yaml` (`":9090"`), the panel answers `GET /metrics` on that port, in the Prometheus text
+format: `http_requests_total` and `http_request_duration_seconds` by route pattern,
+`app_health_status` (each check of `/api/v1/health`: 0 ok, 1 degraded, 2 down),
+`app_health_last_ok_timestamp_seconds`, `app_info`. It asks for no token: publish the port on
+127.0.0.1 only and never forward it from the reverse proxy.
+
+The log is one JSON object per line on stderr, plain text on a terminal.
 
 ## License
 

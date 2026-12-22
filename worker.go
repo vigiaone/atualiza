@@ -51,24 +51,24 @@ func runWorker(args []string) int {
 	}
 	path, err := configPath()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(log.Writer(), err)
 		return 2
 	}
 	// the database first: the file's last good copy lives there
 	st, err := openWorkerStore(env("ATUALIZA_DATA", "/data"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(log.Writer(), err)
 		return 1
 	}
 	defer st.Close()
 	w := &worker{st: st, now: time.Now}
 	if err := w.openConfig(path); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(log.Writer(), err)
 		return 2
 	}
 	c := w.cfg
 	if err := st.importOnce(c); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(log.Writer(), err)
 		return 1
 	}
 	if c.reportDay >= 0 {
@@ -76,7 +76,7 @@ func runWorker(args []string) int {
 	}
 	if k := os.Getenv("ATUALIZA_WORKER_KEY"); k != "" {
 		if w.key, err = seal.ParsePrivate(k); err != nil {
-			fmt.Fprintln(os.Stderr, "ATUALIZA_WORKER_KEY:", err)
+			fmt.Fprintln(log.Writer(), "ATUALIZA_WORKER_KEY:", err)
 			return 2
 		}
 	} else {

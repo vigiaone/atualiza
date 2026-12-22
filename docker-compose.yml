@@ -37,6 +37,7 @@ services:
     mem_limit: 256m
     ports:
       - "127.0.0.1:${ATUALIZA_PORT:-8080}:8080"
+      # - "127.0.0.1:9090:9090"   # /metrics, with metrics.listen in the YAML; never a public address
     healthcheck:
       test: ["CMD", "/atualiza", "serve", "-healthcheck"]   # distroless: no shell
       interval: 30s

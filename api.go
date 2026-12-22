@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 )
 
 // The read-only API, in goweb's api style (its decision 0009), shared with cve-watch and
@@ -265,7 +267,19 @@ func (s *server) apiRuns(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/health: the worker is alive, and the last round is recent (two missed hourly
 // slots, or the schedule's own interval doubled).
-func (s *server) apiHealth(w http.ResponseWriter, _ *http.Request) {
+func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+	api.WriteHealth(w, s.health(r.Context()))
+}
+
+// newMetrics is what /metrics shows (goweb metrics): the requests and the health's checks.
+func (s *server) newMetrics() *metrics.Registry {
+	m := metrics.New("atualiza", version)
+	m.Health(s.health)
+	return m
+}
+
+// health is the answer of /api/v1/health, read by /metrics too.
+func (s *server) health(_ context.Context) api.Health {
 	now := time.Now()
 	h := api.Health{App: "atualiza", Version: version, Checks: map[string]api.Check{}}
 	seen, err := s.st.WorkerLastSeen()
@@ -304,7 +318,7 @@ func (s *server) apiHealth(w http.ResponseWriter, _ *http.Request) {
 			h.Checks["config"] = api.Check{Status: api.StatusOK, At: timeOr(f.LoadedAt)}
 		}
 	}
-	api.WriteHealth(w, h)
+	return h
 }
 
 // timeOr: api.Time of t, nil for none.

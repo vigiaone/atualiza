@@ -5,6 +5,20 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.2.0 — 2026-12-22
+
+### Added
+- **`/metrics` for Prometheus**, on a port of its own: `panel.metrics.listen` in `atualiza.yaml` (e.g. `":9090"`), off
+  when left out. It has the requests by route and the checks of `/api/v1/health`
+  (`app_health_status`: 0 ok, 1 degraded, 2 down). It asks for no token, so publish it on
+  127.0.0.1 only; the app's own port never has it. The worker opens none.
+
+### Changed
+- The server and the worker log one JSON object per line (`time`, `level`, `msg`, `app`, `version`) when the
+  output is not a terminal; a panic and a failed start are level ERROR. The commands keep plain text.
+- `atualiza serve` stopped by SIGTERM exits with 0 (it exited with 1).
+- goweb 0.32.1 (its decision 0018), Go 1.27.
+
 ## 1.1.0 — 2026-12-22
 
 Names and files follow go-app-template's decision 0004 (one name per app). The program reads
