@@ -54,8 +54,10 @@ panel:
   site_url: https://example.org
   # monitors_file: /audit/monitors.json     # 0.4's web monitors file, imported once (default <audit dir>/monitors.json)
   trusted_proxies: [172.18.0.0/16]          # believe X-Forwarded-For only from these
-  metrics:                    # /metrics for Prometheus, off when left out; no token, so publish it
-    listen: ":9090"           # on 127.0.0.1 only, never through the reverse proxy (restart)
+  # /metrics for Prometheus, off when left out. It asks for no token: never publish it beyond
+  # 127.0.0.1 nor through the reverse proxy. Changes on restart.
+  metrics:
+    listen: 127.0.0.1:9090   # in a container ":9090", with the port published on 127.0.0.1
   sign_in:                    # goweb's sign-in: type and its keys, or a providers file
     type: local               # mastodon (default), oidc or local
     session_ttl: 4h
