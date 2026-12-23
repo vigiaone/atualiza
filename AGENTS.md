@@ -65,6 +65,7 @@ environment holds only secrets and where the process runs (`panel.env.example`,
 | `config.example.yaml`, `auth.example.yaml` | the settings file with every key (`TestExampleSetsEveryKey`), copied to `config/atualiza.yaml`; goweb's providers file, copied to `config/auth.yaml` (`TestAuthExampleLoads`) |
 | `examples/` | `rules`, `watch`, `targets`: the old text files for `config import` (`TestExamplesParse`) |
 | `docker-compose.yml`, `Dockerfile`, `.env.example`, `panel.env.example`, `worker.env.example`, `contrib/initdb/` | the README's install, with go-app-template's decision 0004 names: containers `atualiza` (the page) and `atualiza-worker`, and PostgreSQL; `./config` (atualiza.yaml, auth.yaml) at `/config` read-only in both, `./ssh` at `/ssh` read-only in the worker only; each container's secrets in its own env file (`panel.env`, `worker.env`: the page gets none of the worker's), `.env` only compose's own (database passwords, port, image); the database and role made on first boot. A new secret goes in its process's `*.env.example`; a new setting goes in the file |
+| `deploy/k8s.yaml` | the example for Kubernetes, to copy into the repository that deploys; change it with the README |
 | `testdata/` | goldens: the bot's posts, upstream answers |
 | `standard_test.go` | the family's web rules: security headers, nothing inline, panics, body limits, healthcheck, both families, the bot's texts in pt and en |
 | `VISUAL.md` | the visual standard (copy from open/base/ui) |

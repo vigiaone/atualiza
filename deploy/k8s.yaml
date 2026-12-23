@@ -1,0 +1,169 @@
+# atualiza on Kubernetes: the panel in two replicas and one worker. Copy it to
+# the repository that deploys, pin the image to X.Y.Z-BUILD and apply it to your namespace. Not in
+# here: PostgreSQL, the route (Ingress or HTTPRoute, with TLS) and a NetworkPolicy.
+#
+# Before it, in the same namespace:
+#   ConfigMap atualiza-config   atualiza.yaml from config.example.yaml, trusted_proxies = your pod network
+#                               (and auth.yaml, when providers_file names it)
+#   Secret    atualiza-panel    ATUALIZA_SECRET, ATUALIZA_AUTH_KEY and the rest of panel.env.example
+#   Secret    atualiza-db       ATUALIZA_DB, the postgres:// DSN (not SQLite: the pods share it)
+#   Secret    atualiza-auth-db  ATUALIZA_AUTH_DB, DSN of the role atualiza_auth (README > Several replicas);
+#                               the panel's alone, never the worker's
+#   Secret    atualiza-worker   ATUALIZA_WORKER_KEY and the sources' secrets (worker.env.example)
+#   Secret    atualiza-ssh      optional, for the source ssh: the probe's key and known_hosts
+#
+# First account, when the config has local accounts:
+#   kubectl exec -it deploy/atualiza -- /atualiza user add ana admin
+#
+# The probes: /livez says the process answers, /readyz that it can take requests (the database
+# answers and the pod is not stopping). Never /readyz as livenessProbe: a database that is down
+# would restart every pod, and a restart does not bring it back.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atualiza
+  labels: { app: atualiza }
+spec:
+  # Without ATUALIZA_AUTH_DB the sign-in data is in files: then 1 replica, strategy Recreate and a volume.
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # the new pod answers before an old one goes
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: atualiza }
+  template:
+    metadata:
+      labels: { app: atualiza }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30 # it takes up to 25 s: 5 unready, 20 for the requests in flight
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      # imagePullSecrets: [{ name: regcred }] # when your registry asks for a login
+      topologySpreadConstraints: # not both on one node, when there is a choice
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector: { matchLabels: { app: atualiza } }
+      containers:
+      - name: atualiza
+        image: registry.gutocarvalho.net/images/atualiza:X.Y.Z-BUILD
+        args: [serve]
+        env:
+        - { name: ATUALIZA_CONFIG, value: /config/atualiza.yaml }
+        - { name: ATUALIZA_DATA, value: /tmp } # nothing is kept there: with ATUALIZA_AUTH_DB it is in the database
+        envFrom:
+        - secretRef: { name: atualiza-panel }
+        - secretRef: { name: atualiza-db }
+        - secretRef: { name: atualiza-auth-db }
+        ports:
+        - { name: http, containerPort: 8080 }
+        # - { name: metrics, containerPort: 9090 } # with metrics.listen ":9090" in the file; not on the route
+        startupProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /readyz, port: http }
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true } # the folder, not subPath: a changed file is seen
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: atualiza-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 16Mi }
+---
+# No probes: it has no server. The panel shows its pulse.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atualiza-worker
+  labels: { app: atualiza-worker }
+spec:
+  replicas: 1 # never two
+  strategy: { type: Recreate } # the old one ends its job before the new one starts
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: atualiza-worker }
+  template:
+    metadata:
+      labels: { app: atualiza-worker }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 600 # a running round ends first
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      # imagePullSecrets: [{ name: regcred }] # when your registry asks for a login
+      containers:
+      - name: atualiza-worker
+        image: registry.gutocarvalho.net/images/atualiza:X.Y.Z-BUILD
+        args: [worker]
+        env:
+        - { name: ATUALIZA_CONFIG, value: /config/atualiza.yaml }
+        - { name: ATUALIZA_DATA, value: /data }
+        envFrom:
+        - secretRef: { name: atualiza-worker }
+        - secretRef: { name: atualiza-db }
+        resources:
+          requests: { cpu: 10m, memory: 64Mi }
+          limits: { memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true }
+        - { name: tmp, mountPath: /tmp }
+        - { name: data, mountPath: /data } # a cache: it fills again
+        - { name: ssh, mountPath: /ssh, readOnly: true }
+      volumes:
+      - name: config
+        configMap: { name: atualiza-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 16Mi }
+      - name: data
+        emptyDir: { sizeLimit: 64Mi }
+      - name: ssh
+        secret: { secretName: atualiza-ssh, defaultMode: 0440, optional: true }
+---
+# a node being drained takes one panel at a time
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: atualiza }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: atualiza } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: atualiza }
+spec:
+  selector: { app: atualiza }
+  ports:
+  - { name: http, port: 80, targetPort: http }

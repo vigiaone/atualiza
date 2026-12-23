@@ -381,10 +381,10 @@ read-only in the worker only. Containers `atualiza-worker` `worker` (with
 `ATUALIZA_DB` both use a SQLite file in `/data`, which they must then share; SQLite stays
 supported for a small install (decision 0002).
 
-**Kubernetes.** Two Deployments from the image (`worker` with one replica, `serve` behind your
-ingress), a PostgreSQL you provide (a role that owns its database), `atualiza.yaml` in a
-ConfigMap mounted as a directory in both, and the worker's secrets in a Secret only the worker
-mounts. With [`ATUALIZA_AUTH_DB`](#several-replicas) `serve` needs no volume.
+**Kubernetes.** [`deploy/k8s.yaml`](deploy/k8s.yaml) has the panel in two replicas and one worker, with
+their probes (`/livez`, `/readyz`), limits and a `PodDisruptionBudget`. Its first lines list the ConfigMap and the
+Secrets it expects; you provide PostgreSQL and the route. The accounts and sessions are in the
+database ([Several replicas](#several-replicas)), so no volume is needed.
 
 #### Several replicas
 
