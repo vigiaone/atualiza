@@ -5,6 +5,18 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.4.0 — 2026-12-23
+
+### Added
+- The page can run more than one replica: with `ATUALIZA_AUTH_DB` the accounts, API tokens, ended
+  sessions and failed sign-ins are in a database instead of files. What the files hold is taken in
+  at the first start, and the access log goes to the process log too. Without the variable nothing
+  changes.
+
+### Fixed
+- Two changes to the monitors at the same moment, from two copies of the page, no longer undo one
+  another.
+
 ## 1.3.0 — 2026-12-22
 
 ### Added

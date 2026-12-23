@@ -25,7 +25,8 @@ import (
 //go:embed openapi.yaml
 var openapiDoc []byte
 
-// apiTokens is the API's token file, next to the local accounts; the failure limit believes
+// apiTokens is the API's tokens, a file next to the local accounts or the database signInDB
+// gives them; the failure limit believes
 // X-Forwarded-For only from trusted (panel.trusted_proxies), like the sign-in.
 func apiTokens(dir, trusted string) (*auth.Tokens, error) {
 	proxies, err := auth.ParseProxies(trusted)

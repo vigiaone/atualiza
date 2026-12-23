@@ -243,7 +243,28 @@ func userCLI(args []string, stdin io.Reader, stdout io.Writer) error {
 	if lp.Tokens, err = apiTokens(dir, view("ATUALIZA_TRUSTED_PROXIES")); err != nil {
 		return err
 	}
+	closeAuth, err := signInDB(env(authDBEnv, ""), &ac, lp.Tokens)
+	if err != nil {
+		return err
+	}
+	defer closeAuth()
 	return lp.CLI().Run(args, stdin, stdout)
+}
+
+// tokenCLI: the API's tokens: atualiza token add <name> [--days N] [--scope S]... | list |
+// revoke <id>. add prints the token once: pipe it straight into the vault. (The failure limit's
+// proxies only matter to the panel's HTTP requests.)
+func tokenCLI(args []string, stdout io.Writer) error {
+	t, err := apiTokens(env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")), "")
+	if err != nil {
+		return err
+	}
+	closeAuth, err := signInDB(env(authDBEnv, ""), &auth.Config{}, t)
+	if err != nil {
+		return err
+	}
+	defer closeAuth()
+	return auth.RunTokenCLI(t, args, stdout)
 }
 
 // commands are the optional parts' subcommands, registered from their own file's init
@@ -277,14 +298,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "token" {
-		// the API's tokens: atualiza token add <name> [--days N] [--scope S]... | list | revoke <id>.
-		// add prints the token once: pipe it straight into the vault.
-		// (the failure limit's proxies only matter to the panel's HTTP requests)
-		t, err := apiTokens(env("ATUALIZA_AUDIT_DIR", env("ATUALIZA_DATA", "/data")), "")
-		if err == nil {
-			err = auth.RunTokenCLI(t, os.Args[2:], os.Stdout)
-		}
-		if err != nil {
+		if err := tokenCLI(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

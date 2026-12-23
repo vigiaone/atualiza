@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -107,7 +108,7 @@ func (t rtx) Exec(query string, args ...any) (sql.Result, error) {
 // Store is the database.
 type Store struct {
 	db rdb
-	mu sync.Mutex // UpdateMonitors: one change at a time
+	mu sync.Mutex // UpdateMonitors: one change at a time in this process
 	*JobStore
 	// afterRound runs at the end of a real round, after the state is saved: optional parts
 	// add to it when they start in the worker (report.go queues the round for the platform).
@@ -219,55 +220,99 @@ func (s *Store) LastRound() (time.Time, error) {
 
 // Monitors are the web monitors, in the order they were added.
 func (s *Store) Monitors() ([]Monitor, error) {
-	rows, err := s.db.Query(`SELECT data FROM monitors ORDER BY position`)
+	raw, err := rawMonitors(s.db)
+	if err != nil {
+		return nil, err
+	}
+	return parseMonitors(raw)
+}
+
+func rawMonitors(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) ([]string, error) {
+	rows, err := q.Query(`SELECT data FROM monitors ORDER BY position`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Monitor
+	var out []string
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
 			return nil, err
 		}
-		var m Monitor
-		if err := json.Unmarshal([]byte(raw), &m); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
+		out = append(out, raw)
 	}
 	return out, rows.Err()
 }
 
-// UpdateMonitors reads, changes and writes the web monitors in one transaction.
+func parseMonitors(raw []string) ([]Monitor, error) {
+	var out []Monitor
+	for _, r := range raw {
+		var m Monitor
+		if err := json.Unmarshal([]byte(r), &m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// errMonitorsBusy: other replicas kept changing the monitors under this change.
+var errMonitorsBusy = errors.New("the monitors keep changing: try again")
+
+// UpdateMonitors reads, changes and writes the web monitors. When another replica of the panel
+// wrote in between, nothing is written and change runs again on the new list: so change may run
+// more than once, and may read the store (it runs outside the transaction).
 func (s *Store) UpdateMonitors(change func([]Monitor) ([]Monitor, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ms, err := s.Monitors()
-	if err != nil {
-		return err
+	for range 20 {
+		raw, err := rawMonitors(s.db)
+		if err != nil {
+			return err
+		}
+		ms, err := parseMonitors(raw)
+		if err != nil {
+			return err
+		}
+		if ms, err = change(ms); err != nil {
+			return err
+		}
+		if done, err := s.replaceMonitors(raw, ms); done || err != nil {
+			return err
+		}
 	}
-	if ms, err = change(ms); err != nil {
-		return err
-	}
+	return errMonitorsBusy
+}
+
+// replaceMonitors writes ms if the monitors are still the ones read (raw).
+func (s *Store) replaceMonitors(raw []string, ms []Monitor) (bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
+	// a write first: it holds every other writer, in any process, until the commit
+	if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('lock:monitors', '') ON CONFLICT(key) DO UPDATE SET value = excluded.value`); err != nil {
+		return false, err
+	}
+	if now, err := rawMonitors(tx); err != nil || !slices.Equal(now, raw) {
+		return false, err
+	}
 	if _, err := tx.Exec(`DELETE FROM monitors`); err != nil {
-		return err
+		return false, err
 	}
 	for i, m := range ms {
 		b, err := json.Marshal(m)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err := tx.Exec(`INSERT INTO monitors (id, position, data) VALUES (?, ?, ?)`, m.ID, i, string(b)); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit()
+	return true, tx.Commit()
 }
 
 // importFiles brings the 0.4 files into the database, once: state.json and report.json

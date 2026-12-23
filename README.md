@@ -354,6 +354,7 @@ In the environment, besides `ATUALIZA_CONFIG`:
 | `ATUALIZA_DATA` | `/data` | the SQLite database and `upstream.json` (the tag cache); `state.json` and `report.json` are still written as copies for pages before 0.5 |
 | `ATUALIZA_AUDIT_DIR` | `ATUALIZA_DATA` | the page's own files: `access.jsonl` (who signed in, who changed what), `tokens.json` (API tokens), `users.json` and `sessions.json` |
 | `ATUALIZA_DB` | `<data>/atualiza.db` | the database, for both: a `postgres://` DSN or a SQLite file. From SQLite to PostgreSQL: `ATUALIZA_DB=postgres://... atualiza db import <atualiza.db>`, once, into an empty database, with the worker stopped |
+| `ATUALIZA_AUTH_DB` | | the page only: accounts, API tokens and ended sessions in a database instead of `ATUALIZA_AUDIT_DIR`, for [several replicas](#several-replicas) |
 | `ATUALIZA_SECRET` | | the page: 32+ random characters, signs the cookies |
 | `ATUALIZA_AUTH_KEY` | | the page, local accounts: seals TOTP secrets (not `ATUALIZA_SECRET`) |
 | `ATUALIZA_CLIENT_SECRET` | | the page: the sign-in application's secret (`panel.sign_in.client_secret_env` names another variable) |
@@ -383,7 +384,28 @@ supported for a small install (decision 0002).
 **Kubernetes.** Two Deployments from the image (`worker` with one replica, `serve` behind your
 ingress), a PostgreSQL you provide (a role that owns its database), `atualiza.yaml` in a
 ConfigMap mounted as a directory in both, and the worker's secrets in a Secret only the worker
-mounts.
+mounts. With [`ATUALIZA_AUTH_DB`](#several-replicas) `serve` needs no volume.
+
+#### Several replicas
+
+The page can run more than once when nothing it needs is in its folder. Give it a PostgreSQL role
+of its own, so the worker cannot touch the accounts, and set `ATUALIZA_AUTH_DB` in the page's
+environment only:
+
+```sql
+CREATE ROLE atualiza_auth LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE atualiza TO atualiza_auth;
+\c atualiza
+CREATE SCHEMA auth AUTHORIZATION atualiza_auth;
+ALTER ROLE atualiza_auth SET search_path = auth;
+```
+
+`ATUALIZA_AUTH_DB=postgres://atualiza_auth:...@postgres:5432/atualiza?sslmode=disable`. Start one
+page first, with `ATUALIZA_AUDIT_DIR` still mounted and the old one stopped: it takes in the
+accounts, tokens and ended sessions it finds there, and from then on uses only the database. The
+files stay as they were: going back to them brings back an account disabled or a token revoked
+since. Who signed in and who changed what goes to the process log too (`"msg":"access"`), and to
+`access.jsonl` only when the folder is there. The worker stays at one.
 
 **From source.**
 
@@ -426,7 +448,7 @@ docker compose exec atualiza /atualiza token revoke <id>
 ```
 
 `token add` prints the token once: put it straight into your vault. Tokens live in
-`tokens.json` in `ATUALIZA_AUDIT_DIR`.
+`tokens.json` in `ATUALIZA_AUDIT_DIR`, or in the database of `ATUALIZA_AUTH_DB`.
 
 | Scope | Lets the token |
 |---|---|

@@ -295,6 +295,7 @@ func (s *server) handleMonitorAction(w http.ResponseWriter, r *http.Request) {
 	var line string
 	found := false
 	err := s.st.UpdateMonitors(func(ms []Monitor) ([]Monitor, error) {
+		found = false // may run again (UpdateMonitors)
 		out := ms[:0]
 		for _, m := range ms {
 			if m.ID == id {

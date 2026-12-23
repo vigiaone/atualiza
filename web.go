@@ -54,6 +54,7 @@ type webConfig struct {
 	site, siteURL             string // who runs it, in the kicker and footer (panel.site, panel.site_url)
 	monitorsFile              string // monitors added on the web (panel.monitors_file, default <audit dir>/monitors.json)
 	trustedProxies            string // panel.trusted_proxies, for the API tokens' failure limit
+	authDB                    string // ATUALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
 	loc                       *time.Location
 	auth                      auth.Config    // from panel.sign_in (open/base/goweb)
 	metrics                   metrics.Config // panel.metrics: the /metrics listener; off when empty
@@ -78,6 +79,7 @@ func loadWebConfigFrom(get func(string) string) (webConfig, error) {
 		family:         e("ATUALIZA_FAMILY", "bolha"),
 		site:           e("ATUALIZA_SITE", "bolha.io"),
 		siteURL:        e("ATUALIZA_SITE_URL", "https://bolha.io"),
+		authDB:         e(authDBEnv, ""),
 		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
 		metrics:        metrics.Config{Listen: get("ATUALIZA_METRICS_LISTEN")},
 	}
@@ -129,6 +131,7 @@ type server struct {
 	auth     *auth.Auth
 	authKind string
 	tokens   *auth.Tokens           // the API's tokens (atualiza token ...)
+	close    func()                 // closes the sign-in database, if there is one
 	lang     atomic.Pointer[string] // the default language from a reloaded file (liveLang)
 }
 
@@ -145,8 +148,12 @@ func newServer(cfg webConfig) (*server, error) {
 func newServerOn(cfg webConfig, st *Store) (*server, error) {
 	a, err := openAudit(cfg.auditDir)
 	if err != nil {
-		return nil, err
+		if cfg.authDB == "" {
+			return nil, err
+		}
+		a = &auditLog{} // a replica needs no folder of its own: the process log has the lines
 	}
+	a.echo = cfg.authDB != ""
 	t, err := template.New("").Funcs(template.FuncMap{
 		"short": shortImage,
 		"gname": groupName,
@@ -192,10 +199,17 @@ func newServerOn(cfg webConfig, st *Store) (*server, error) {
 	default:
 		s.authKind = "mastodon"
 	}
-	if s.auth, err = s.newAuth(); err != nil {
+	if s.tokens, err = apiTokens(s.cfg.auditDir, s.cfg.trustedProxies); err != nil {
 		return nil, err
 	}
-	if s.tokens, err = apiTokens(s.cfg.auditDir, s.cfg.trustedProxies); err != nil {
+	if s.close, err = signInDB(s.cfg.authDB, &s.cfg.auth, s.tokens); err != nil {
+		return nil, err
+	}
+	if d := s.cfg.auth.DB; d != nil { // without it nobody is signed in
+		s.probes.Check("sign-in database", d.SQL.PingContext)
+	}
+	if s.auth, err = s.newAuth(); err != nil {
+		s.close()
 		return nil, err
 	}
 	// the accounts page revokes the API tokens a local account made when it is disabled or
@@ -498,9 +512,12 @@ func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int,
 
 // --- audit -------------------------------------------------------------------
 
+// auditLog is who signed in and who changed what: access.jsonl in the panel's folder and, with
+// ATUALIZA_AUTH_DB, the process log too, the one place where several replicas' lines meet.
 type auditLog struct {
-	mu sync.Mutex
-	f  *os.File
+	mu   sync.Mutex
+	f    *os.File // nil: no folder (only with echo)
+	echo bool
 }
 
 func openAudit(dir string) (*auditLog, error) {
@@ -513,6 +530,12 @@ func openAudit(dir string) (*auditLog, error) {
 }
 
 func (a *auditLog) write(account, role, event, page string) {
+	if a.echo {
+		slog.Info("access", "account", account, "role", role, "event", event, "page", page)
+	}
+	if a.f == nil {
+		return
+	}
 	line, _ := json.Marshal(map[string]string{
 		"time": time.Now().UTC().Format(time.RFC3339), "account": account, "role": role, "event": event, "page": page,
 	})
@@ -551,6 +574,7 @@ func serve() error {
 		st.Close()
 		return err
 	}
+	defer s.close()
 	m := s.newMetrics()
 	srv := &http.Server{
 		Addr:              cfg.listen,

@@ -26,7 +26,7 @@ import (
 // never the value.
 //
 // The environment keeps where the process runs and its data (ATUALIZA_LISTEN, ATUALIZA_DATA,
-// ATUALIZA_AUDIT_DIR, ATUALIZA_DB, ATUALIZA_CONFIG), the fixed secrets (ATUALIZA_SECRET,
+// ATUALIZA_AUDIT_DIR, ATUALIZA_DB, ATUALIZA_AUTH_DB, ATUALIZA_CONFIG), the fixed secrets (ATUALIZA_SECRET,
 // ATUALIZA_AUTH_KEY, ATUALIZA_WORKER_KEY) and the variables a configuration names: a *_env key
 // (worker.mastodon.token_env: ...), worker.vigia_central.token_env, the client_id_env and
 // client_secret_env of goweb's providers file. A variable 0.x read for a key of the file, set
@@ -196,7 +196,7 @@ var fileKeys = []fileKey{
 
 // envOnly are the variables that stay in the environment (TestEveryVariableIsAKeyOrEnvOnly).
 var envOnly = []string{
-	"ATUALIZA_LISTEN", "ATUALIZA_DATA", "ATUALIZA_AUDIT_DIR", "ATUALIZA_DB", "ATUALIZA_CONFIG",
+	"ATUALIZA_LISTEN", "ATUALIZA_DATA", "ATUALIZA_AUDIT_DIR", "ATUALIZA_DB", "ATUALIZA_AUTH_DB", "ATUALIZA_CONFIG",
 	"ATUALIZA_SECRET", "ATUALIZA_AUTH_KEY", "ATUALIZA_WORKER_KEY",
 }
 

@@ -222,6 +222,12 @@ the decision that says why. Rules 20–30 are atualiza's own.
 30. **The bot's posts don't change by accident.** `testdata/mastodon-posts.golden` pins them,
     through the environment's account and through an imported channel (`TestMastodonGolden`,
     `TestChannelPostsMatchLegacy`).
+31. **The page can run several replicas** (decision 0008). Accounts, tokens and ended sessions are
+    files in `ATUALIZA_AUDIT_DIR` or, with `ATUALIZA_AUTH_DB`, tables only the page's role
+    reaches: the server and the `user` and `token` commands all go through `signInDB`, the worker
+    refuses the variable. Nothing two replicas would disagree on stays in memory (`TestReplicas`):
+    a change that reads before it writes compares again inside the transaction, as
+    `UpdateMonitors` does (`TestMonitorsFromTwoReplicas`).
 
 ## Releasing
 

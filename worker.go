@@ -49,6 +49,10 @@ func runWorker(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if env(authDBEnv, "") != "" { // the worker talks to the outside: it must not be able to write an account
+		fmt.Fprintf(log.Writer(), "%s is the panel's: remove it from the worker's environment\n", authDBEnv)
+		return 2
+	}
 	path, err := configPath()
 	if err != nil {
 		fmt.Fprintln(log.Writer(), err)
