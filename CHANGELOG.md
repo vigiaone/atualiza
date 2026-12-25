@@ -5,6 +5,12 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.4.1 — 2026-12-25
+
+### Added
+- The page says what the module uses to do its work, with links: OpenSSH, Docker Hub, GitHub,
+  GitLab and Forgejo.
+
 ## 1.4.0 — 2026-12-23
 
 ### Added

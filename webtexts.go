@@ -2,6 +2,7 @@ package main
 
 var webText = map[string]map[string]string{
 	"en": {
+		"uses":               "Uses",
 		"lede":               "What runs on our servers and has a newer stable release upstream. Only for the team.",
 		"login":              "Sign in with the instance",
 		"login_note":         "Only your username and role are read. The access token is revoked right after.",
@@ -339,6 +340,7 @@ var webText = map[string]map[string]string{
 		"part_of_gcn":        "part of",
 	},
 	"pt": {
+		"uses":               "Usa",
 		"lede":               "O que roda nos nossos servidores e já tem versão estável mais nova. Só para a equipe.",
 		"login":              "Entrar com a instância",
 		"login_note":         "Só lemos o seu nome de usuário e o seu cargo. O token de acesso é revogado logo em seguida.",
