@@ -107,7 +107,8 @@ read on every round from a JSON endpoint, like `json:https://tube.example.org/ap
 
 ## Install
 
-atualiza runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
+atualiza is made and tested for containers: Docker Compose, described here, or
+[Kubernetes](#other-ways-to-run). Running it outside one is not recommended. It runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings
 everything it needs: the page (`atualiza`), the worker that runs the
 rounds (`atualiza-worker`), and PostgreSQL. Set aside half an hour. Step 2 happens in your sign-in provider's web interface.
 
@@ -407,7 +408,11 @@ files stay as they were: going back to them brings back an account disabled or a
 since. Who signed in and who changed what goes to the process log too (`"msg":"access"`), and to
 `access.jsonl` only when the folder is there. The worker stays at one.
 
-**From source.**
+**Outside a container: not recommended.** atualiza is made and tested for containers, with Docker
+Compose or Kubernetes. `go build -o atualiza .` gives a binary for development; as an installation
+it is not tested, and the container's isolation (read-only, no privileges) is lost.
+
+To develop:
 
 ```sh
 go build -o atualiza .
