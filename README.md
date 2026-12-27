@@ -726,6 +726,11 @@ production (`ATUALIZA_IMAGE` in `.env`). `X.Y.Z` and `latest` follow the newest 
 example compose uses `latest`. What changed in each one:
 [CHANGELOG](CHANGELOG.md).
 
+The panel shows the running version at the top and, in the footer, where it runs. Once a day it looks
+up the latest one in the public repository and registry and tells the administrators, on the page,
+when there is a new version. Nothing about the installation is sent; `panel.updates.check: false` in
+`atualiza.yaml` turns it off.
+
 ## Bot account
 
 ![avatar](docs/bot-avatar.png)

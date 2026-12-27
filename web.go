@@ -29,6 +29,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/probe"
+	selfrelease "gitlab.gutocarvalho.net/open/base/goweb/release"
 	"gitlab.gutocarvalho.net/open/vigia/atualiza/internal/relnotes"
 )
 
@@ -57,6 +58,7 @@ type webConfig struct {
 	authDB                    string // ATUALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
 	loc                       *time.Location
 	auth                      auth.Config    // from panel.sign_in (open/base/goweb)
+	updates                   bool           // panel.updates.check: look up new versions of atualiza once a day
 	metrics                   metrics.Config // panel.metrics: the /metrics listener; off when empty
 }
 
@@ -82,6 +84,7 @@ func loadWebConfigFrom(get func(string) string) (webConfig, error) {
 		authDB:         e(authDBEnv, ""),
 		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
 		metrics:        metrics.Config{Listen: get("ATUALIZA_METRICS_LISTEN")},
+		updates:        get("ATUALIZA_UPDATES_CHECK") != "false",
 	}
 	c.monitorsFile = e("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
 	var err error
@@ -122,7 +125,8 @@ func localProvider(ac auth.Config) (*auth.Local, bool) {
 }
 
 type server struct {
-	probes   *probe.Probes // /livez, /readyz and the stop
+	latest   *selfrelease.Checker // the latest version of the app; nil with updates.check off (goweb 0022)
+	probes   *probe.Probes        // /livez, /readyz and the stop
 	cfg      webConfig
 	st       *Store
 	client   *http.Client
@@ -323,6 +327,7 @@ type pageView struct {
 	T        map[string]string
 	Lang     string
 	Version  string
+	Release  selfrelease.View // the version, the notice of a new one, where it runs
 	Account  string
 	Family   string
 	Site     string
@@ -382,7 +387,8 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 
 func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
 	lang := s.language(w, r)
-	return pageView{T: webTexts(lang), Lang: lang, Version: version, Family: s.cfg.family,
+	u, ok := s.auth.User(r)
+	return pageView{T: webTexts(lang), Lang: lang, Version: version, Release: s.latest.View("atualiza", version, lang, ok && u.Level >= auth.Admin), Family: s.cfg.family,
 		Site: s.cfg.site, SiteURL: s.cfg.siteURL, AuthKind: s.authKind}
 }
 
@@ -589,6 +595,10 @@ func serve() error {
 	defer stop()
 	go pc.rl.Run(ctx, configEvery, func(l *loadedFile) { s.applyConfig(pc, l) },
 		func(err error) { log.Printf("config: %s refused, keeping the one in force: %v", path, err) })
+	if cfg.updates {
+		s.latest = selfrelease.New("open/vigia", "atualiza")
+		go s.latest.Run(ctx)
+	}
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		st.Close()
 		return err
