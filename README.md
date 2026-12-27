@@ -6,8 +6,26 @@ update it, by direct message on Mastodon or on the channels set on its page. It 
 with rastreia (CVEs), registra (changelogs) and monitora (uptime), each of which can report to
 one central platform.
 
+## Made for agents
+
+> **The goal of atualiza is to be used by an agent, through the API.** The web panel is
+> information for people. The API is for automation and, above all, for the agent that does the
+> work with you.
+
+1. **The agent reads** what is behind and where it runs (`GET /api/v1/updates`).
+2. **It plans:** writes the update plan, security first.
+3. **You approve** the plan, or change it.
+4. **It carries out** the approved plan on your machines, with its own access, and checks the
+   result.
+
+A first request: *"What is behind? Write the plan for this week, security first."*
+
+The setup is ready to use in [open/vigia/agente](https://gitlab.gutocarvalho.net/open/vigia/agente): SSH keys, vault, work rules, a skill
+and the [guide](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.md) ([português](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.pt.md)).
+
 ## Contents
 
+- [Made for agents](#made-for-agents)
 - [How it works](#how-it-works)
 - [Adding and removing what is watched](#adding-and-removing-what-is-watched)
 - [Install](#install)
