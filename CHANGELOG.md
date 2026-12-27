@@ -5,6 +5,11 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.6.1 — 2026-12-27
+
+### Changed
+- The running version sits under the name at the top, aligned to its right end (open/base/ui 0.6.2).
+
 ## 1.6.0 — 2026-12-27
 
 ### Added
