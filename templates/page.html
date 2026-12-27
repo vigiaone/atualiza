@@ -14,13 +14,13 @@
 
 {{if .Error}}
   <section class="hero">
-    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
+    <p class="kicker">{{.T.kicker}}</p>
     <h1>{{index .T (printf "err_%s" .Error)}}</h1>
     <a class="btn" href="/">{{.T.back}}</a>
   </section>
 {{else if .Login}}
   <section class="hero">
-    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
+    <p class="kicker">{{.T.kicker}}</p>
     <h1>{{.T.title_a}} <em>{{.T.title_b}}</em></h1>
     <p class="lede">{{.T.lede}}</p>
     {{if eq .AuthKind "mastodon"}}<a class="btn" href="/login">{{.T.login}}</a>
@@ -29,10 +29,10 @@
     <p class="small">{{if eq .AuthKind "local"}}{{.T.note_local}}{{else}}{{.T.note_oidc}}{{end}}</p>{{end}}
   </section>
 {{else if .NoReport}}
-  <section class="hero"><p class="kicker">{{.Site}} · {{.T.kicker}}</p><h1>{{.T.no_report}}</h1></section>
+  <section class="hero"><p class="kicker">{{.T.kicker}}</p><h1>{{.T.no_report}}</h1></section>
 {{else}}
   <section class="hero">
-    <p class="kicker">{{.Site}} · {{.T.kicker}}</p>
+    <p class="kicker">{{.T.kicker}}</p>
     <h1>{{.T.title_a}} <em>{{.T.title_b}}</em></h1>
     <p class="small">{{.T.uses}}: <a href="https://www.openssh.com/">OpenSSH</a>, <a href="https://hub.docker.com/">Docker Hub</a>, <a href="https://docs.github.com/en/rest/releases">GitHub</a>, <a href="https://docs.gitlab.com/api/releases/">GitLab</a>, <a href="https://forgejo.org/">Forgejo</a></p>
     <span class="stamp"><i></i>{{printf .T.updated .Updated}}</span>

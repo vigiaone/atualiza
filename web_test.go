@@ -236,7 +236,7 @@ func TestWebAssets(t *testing.T) {
 		}
 	}
 	_, body := get(t, c, ts.URL+"/")
-	for _, want := range []string{`data-family="bolha"`, `/assets/style.css?v=`, `/assets/atualiza.css?v=`} {
+	for _, want := range []string{`data-family="gcn"`, `/assets/style.css?v=`, `/assets/atualiza.css?v=`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -293,7 +293,7 @@ func TestWebLocalAccounts(t *testing.T) {
 	ts.Config.Handler = s.routes()
 	c := client(ts)
 	if _, body := get(t, c, ts.URL+"/"); !strings.Contains(body, ">Entrar</a>") || strings.Contains(body, "instância") ||
-		!strings.Contains(body, "gcn · versões") || !strings.Contains(body, `href="https://gutocarvalho.net">gcn`) {
+		!strings.Contains(body, "vigia · atualiza") || !strings.Contains(body, `href="https://gutocarvalho.net">gcn`) {
 		t.Fatalf("signed-out page for local accounts: %s", body)
 	}
 	if code, body := get(t, c, ts.URL+"/login"); code != 200 || !strings.Contains(body, `data-family="gcn"`) || !strings.Contains(body, `name="password"`) {

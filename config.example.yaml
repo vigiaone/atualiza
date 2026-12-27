@@ -49,8 +49,8 @@ worker:
 
 panel:
   base_url: https://atualiza.example.org    # the public address (the sign-in's callback)
-  family: bolha               # the look: bolha (yellow) or gcn (red)
-  site: example.org           # who runs it, in the kicker and footer
+  family: gcn                 # the look: bolha (yellow) or gcn (red)
+  site: example.org           # who runs it, in the footer
   site_url: https://example.org
   # monitors_file: /audit/monitors.json     # 0.4's web monitors file, imported once (default <audit dir>/monitors.json)
   trusted_proxies: [172.18.0.0/16]          # believe X-Forwarded-For only from these

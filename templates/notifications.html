@@ -14,7 +14,7 @@
 {{template "top" .}}
 {{$T := .T}}{{$lang := .Lang}}{{$csrf := .CSRF}}{{$v := .}}
 <section class="hero">
-  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <p class="kicker">{{$T.kicker}}</p>
   <h1>{{$T.ch_title_a}} <em>{{$T.ch_title_b}}</em></h1>
   <p class="lede">{{$T.ch_lede}}</p>
 </section>

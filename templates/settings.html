@@ -14,7 +14,7 @@
 {{template "top" .}}
 {{$T := .T}}{{$loc := .S.Loc}}{{$csrf := .CSRF}}
 <section class="hero">
-  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <p class="kicker">{{$T.kicker}}</p>
   <h1>{{$T.set_title_a}} <em>{{$T.set_title_b}}</em></h1>
   <p class="lede">{{$T.set_lede}}</p>
   {{if .Alive}}<span class="stamp"><i></i>{{$T.set_worker_on}} · {{$T.set_next}} {{clock (index .Next 0) $loc}}</span>

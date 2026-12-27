@@ -352,8 +352,8 @@ database, so a restart on a broken file starts on it.
 | `worker.mastodon.url`, `.notify_to` | `ATUALIZA_MASTODON_URL`, `ATUALIZA_NOTIFY_TO` | | the bot's instance; accounts to message (`[alice, bob@other.example]`) |
 | `worker.vigia_central.url`, `.token_env`, `.instance_name` | `ATUALIZA_VIGIA_CENTRAL_URL`, `_TOKEN_ENV`, `ATUALIZA_INSTANCE_NAME` | off; host name | [Central platform](#central-platform) |
 | `panel.base_url` | `ATUALIZA_BASE_URL` | | public URL of the page; required |
-| `panel.family` | `ATUALIZA_FAMILY` | `bolha` | page colours: `bolha` (yellow) or `gcn` (red) |
-| `panel.site`, `.site_url` | `ATUALIZA_SITE`, `_SITE_URL` | `bolha.io`, `https://bolha.io` | who runs the page (kicker and footer) |
+| `panel.family` | `ATUALIZA_FAMILY` | `gcn` | page colours: `gcn` (red) or `bolha` (yellow) |
+| `panel.site`, `.site_url` | `ATUALIZA_SITE`, `_SITE_URL` | `gutocarvalho.net`, `https://gutocarvalho.net` | the site named in the footer |
 | `panel.monitors_file` | `ATUALIZA_MONITORS` | `<audit dir>/monitors.json` | 0.4's web monitors file, as the page sees it |
 | `panel.trusted_proxies` | `ATUALIZA_TRUSTED_PROXIES` | | whose `X-Forwarded-For` to believe (sign-in limits, API's bad-token limit) |
 | `panel.sign_in.type` | `ATUALIZA_AUTH` | `mastodon` | `mastodon`, `oidc` or `local`; or `providers_file` |

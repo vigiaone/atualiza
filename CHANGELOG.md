@@ -5,6 +5,14 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.7.0 — 2026-12-27
+
+### Changed
+- The small label above the titles reads "vigia · atualiza", as in every module of the family; it named the
+  site that runs atualiza for its authors. The texts speak of your servers, not of ours.
+- Left out of the file, `panel.family` is now `gcn` (red, the look of the family) and the footer's site is
+  gutocarvalho.net; they were `bolha` and bolha.io. A file that sets them sees no change.
+
 ## 1.6.1 — 2026-12-27
 
 ### Changed

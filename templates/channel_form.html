@@ -13,7 +13,7 @@
 {{template "top" .}}
 {{$T := .T}}{{$lang := .Lang}}{{$csrf := .CSRF}}
 <section class="hero">
-  <p class="kicker">{{.Site}} · {{$T.kicker}}</p>
+  <p class="kicker">{{$T.kicker}}</p>
   <h1>{{if .ID}}{{$T.ch_edit_title}} <em>{{.Name}}</em>{{else}}{{$T.ch_new_title}} <em>{{.Kind.Label}}</em>{{end}}</h1>
   <p class="lede">{{index .Kind.About $lang}}</p>
 </section>

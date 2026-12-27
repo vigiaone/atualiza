@@ -78,9 +78,9 @@ func loadWebConfigFrom(get func(string) string) (webConfig, error) {
 		// local accounts are what it writes, in a directory of its own
 		auditDir:       e("ATUALIZA_AUDIT_DIR", e("ATUALIZA_DATA", "/data")),
 		lang:           e("ATUALIZA_LANG", "en"),
-		family:         e("ATUALIZA_FAMILY", "bolha"),
-		site:           e("ATUALIZA_SITE", "bolha.io"),
-		siteURL:        e("ATUALIZA_SITE_URL", "https://bolha.io"),
+		family:         e("ATUALIZA_FAMILY", "gcn"),
+		site:           e("ATUALIZA_SITE", "gutocarvalho.net"),
+		siteURL:        e("ATUALIZA_SITE_URL", "https://gutocarvalho.net"),
 		authDB:         e(authDBEnv, ""),
 		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
 		metrics:        metrics.Config{Listen: get("ATUALIZA_METRICS_LISTEN")},
@@ -187,13 +187,13 @@ func newServerOn(cfg webConfig, st *Store) (*server, error) {
 	s.probes = probe.New()
 	s.probes.Check("database", st.db.PingContext)
 	if s.cfg.family == "" {
-		s.cfg.family = "bolha"
+		s.cfg.family = "gcn"
 	}
 	if s.cfg.monitorsFile == "" {
 		s.cfg.monitorsFile = filepath.Join(s.cfg.auditDir, "monitors.json")
 	}
 	if s.cfg.site == "" {
-		s.cfg.site, s.cfg.siteURL = "bolha.io", "https://bolha.io"
+		s.cfg.site, s.cfg.siteURL = "gutocarvalho.net", "https://gutocarvalho.net"
 	}
 	switch s.cfg.auth.Provider.(type) {
 	case *auth.Local:
@@ -455,7 +455,7 @@ func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 		v.CSRF = s.auth.CSRFInput(w, r)
 	}
 	T, base := v.T, cmp.Or(s.cfg.auth.BaseURL, s.cfg.baseURL)
-	o := apidocs.Options{App: "atualiza", Kicker: s.cfg.site + " · atualiza", BaseURL: base, Lang: v.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
+	o := apidocs.Options{App: "atualiza", Kicker: "vigia · atualiza", BaseURL: base, Lang: v.Lang, Lede: T["api_lede"], Rule: T["api_rule"],
 		Scopes: apiScopes(T),
 		Examples: []apidocs.Example{
 			{Title: T["api_ex_updates"], Code: "TOKEN=atualiza_…   # " + T["api_from_vault"] + "\nAPI=" + base + "/api/v1\ncurl -s -H \"Authorization: Bearer $TOKEN\" $API/updates"},
