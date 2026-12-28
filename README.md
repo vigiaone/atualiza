@@ -719,6 +719,17 @@ its Mastodon token only posts, and the Kubernetes source needs no cluster creden
 is distroless, runs as a non-root user (65532) with a read-only filesystem, and the page holds
 none of the worker's secrets.
 
+**What is inside: the SBOM.** Each image carries the list of the packages and Go modules in it (SPDX), one per
+platform, attached in the registry. To read it without pulling the image:
+
+```sh
+docker buildx imagetools inspect registry.gutocarvalho.net/images/atualiza:latest \
+  --format '{{json (index .SBOM "linux/amd64").SPDX}}' > atualiza.spdx.json
+```
+
+`trivy sbom atualiza.spdx.json` lists the vulnerabilities known today in the Go modules. For the packages of the base
+image too, scan the image itself: `trivy image registry.gutocarvalho.net/images/atualiza:latest`.
+
 Please report vulnerabilities to contato@gutocarvalho.net, not in a public issue.
 
 ## Development
