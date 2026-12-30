@@ -34,6 +34,10 @@ var preRE = regexp.MustCompile(`(?i)(rc|beta|alpha|dev|nightly|pre|test|snapshot
 
 var tagRE = regexp.MustCompile(`^([a-zA-Z_-]*?)(\d+(?:\.\d+)*)(.*)$`)
 
+// minioRE: MinIO's and Silo's releases, named after the moment they were made
+// ("RELEASE.2026-12-07T07-00-00Z", with a variant after it: "-distroless")
+var minioRE = regexp.MustCompile(`^RELEASE\.(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})Z(.*)$`)
+
 // a build or revision: "-3", and the "+rke2r1" and "+k3s1" of Rancher's Kubernetes releases
 var buildRE = regexp.MustCompile(`^(?:-|\+rke2r|\+k3s)(\d+)$`)
 
@@ -50,6 +54,9 @@ type tag struct {
 }
 
 func parseTag(s string) (tag, bool) {
+	if m := minioRE.FindStringSubmatch(s); m != nil {
+		return tag{nums: splitNums(strings.Join(m[1:7], ".")), suf: m[7]}, true
+	}
 	m := tagRE.FindStringSubmatch(s)
 	if m == nil {
 		return tag{}, false

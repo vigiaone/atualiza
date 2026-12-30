@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -278,7 +279,24 @@ type result struct {
 	err  error
 }
 
-var errNotFound = errors.New("not found")
+var (
+	errNotFound = errors.New("not found")
+	errTooLarge = errors.New("the answer is larger than atualiza reads")
+)
+
+var (
+	userinfoRE = regexp.MustCompile(`//[^/\s|"]*@`)
+	queryRE    = regexp.MustCompile(`\?[^\s|"]*`)
+)
+
+// logURLs drops what may be a credential from the addresses in a log line: the user and password
+// before the host, and the query.
+func logURLs(s string) string {
+	return queryRE.ReplaceAllString(userinfoRE.ReplaceAllString(s, "//"), "")
+}
+
+// maxAnswer is how much of an upstream's JSON answer is read.
+const maxAnswer = 8 << 20
 
 func (u *Upstream) once(key string, f func() ([]string, error)) ([]string, error) {
 	u.mu.Lock()
@@ -318,6 +336,9 @@ func (u *Upstream) Tags(ctx context.Context, kind, target string) ([]string, err
 		}
 		t, err := u.fetchTags(ctx, kind, target)
 		t = validTags(t)
+		if err != nil && !errors.Is(err, errNotFound) {
+			log.Print(logURLs(fmt.Sprintf("upstream %s %s: %v", kind, target, err))) // the image shows "?": say why
+		}
 		if err != nil && ok {
 			// upstream down or rate limited (GitHub: 60/hour without a token): old
 			// tags are better than losing the image from the round
@@ -397,7 +418,14 @@ func (u *Upstream) getJSON(ctx context.Context, rawURL string, auth string, v an
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: status %d", strings.SplitN(rawURL, "?", 2)[0], resp.StatusCode)
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+	body := &io.LimitedReader{R: resp.Body, N: maxAnswer}
+	if err := json.NewDecoder(body).Decode(v); err != nil {
+		if body.N <= 0 {
+			return errTooLarge
+		}
+		return err
+	}
+	return nil
 }
 
 func (u *Upstream) hubTags(ctx context.Context, repo string) ([]string, error) {
@@ -441,8 +469,18 @@ func stable(rs []release) []string {
 }
 
 func (u *Upstream) githubTags(ctx context.Context, repo string) ([]string, error) {
+	// a project with hundreds of files per release (openbao: 20 MB for 30) goes over what is
+	// read: its latest releases are enough
 	var rs []release
-	if err := u.getJSON(ctx, u.GitHub+"/repos/"+repo+"/releases?per_page=30", u.authFor(ctx, "github", repo), &rs); err != nil {
+	err := errTooLarge
+	for _, n := range []int{30, 10, 3} {
+		if !errors.Is(err, errTooLarge) {
+			break
+		}
+		rs = nil
+		err = u.getJSON(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=%d", u.GitHub, repo, n), u.authFor(ctx, "github", repo), &rs)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return stable(rs), nil

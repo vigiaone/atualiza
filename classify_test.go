@@ -21,6 +21,9 @@ func TestClassify(t *testing.T) {
 		{"11146-1", []string{"11248", "11146-2", "11146-1"}, Verdict{StBehind, "11248", "major", ""}},
 		{"latest", []string{"latest", "1.4.2", "1.4", "nightly"}, Verdict{StLatest, "1.4.2", "", ""}},
 		{"17", []string{"17.6", "17.5", "18.1", "17"}, Verdict{StFloating, "18.1", "major", "17.6"}},
+		// not in versions.py: MinIO's and Silo's dated releases, each variant on its own
+		{"RELEASE.2026-12-07T07-00-00Z-distroless", []string{"latest", "distroless", "RELEASE.2026-12-26T00-00-00Z-distroless", "RELEASE.2026-12-27T00-00-00Z", "RELEASE.2026-12-26T00-00-00Z-distroless-arm64"}, Verdict{StBehind, "RELEASE.2026-12-26T00-00-00Z-distroless", "patch", ""}},
+		{"RELEASE.2026-12-26T00-00-00Z", []string{"RELEASE.2026-12-26T00-00-00Z", "RELEASE.2026-12-07T07-00-00Z"}, Verdict{StOK, "RELEASE.2026-12-26T00-00-00Z", "", ""}},
 		// not in versions.py: the revision of an RKE2 or K3s release
 		{"v1.37.4+rke2r1", []string{"v1.38.0-rc3+rke2r1", "v1.37.4+rke2r1", "v1.37.4-rc4+rke2r1", "v1.36.8+rke2r1"}, Verdict{StOK, "v1.37.4+rke2r1", "", ""}},
 		{"v1.37.4+rke2r1", []string{"v1.37.4+rke2r2", "v1.37.4+rke2r1"}, Verdict{StBehind, "v1.37.4+rke2r2", "patch", ""}},

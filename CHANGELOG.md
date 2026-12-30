@@ -5,6 +5,14 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.8.1 — 2026-12-29
+
+### Fixed
+- A GitHub project whose list of releases is very large (OpenBao: 20 MB) was never compared, and showed
+  "?" without a reason. atualiza now asks for fewer releases when the answer is too large, and the log says
+  why an upstream could not be read.
+- The dated releases of MinIO and Silo (`RELEASE.2026-12-07T07-00-00Z`) are compared.
+
 ## 1.8.0 — 2026-12-29
 
 ### Added
