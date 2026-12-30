@@ -344,6 +344,7 @@ database, so a restart on a broken file starts on it.
 | `timezone` | `ATUALIZA_TIMEZONE` | `UTC` | the report hour and the times on the page |
 | `worker.sources` | `ATUALIZA_SOURCES` | | `[k8s, ssh, watch]`, any of them; required |
 | `worker.infra` | `ATUALIZA_INFRA` | `false` | `true` to include databases, caches and base images |
+| `worker.infra_api` | | `false` | `true` to check those images for the API alone: `/api/v1/items` lists them with `quiet: true` (`?quiet=1` for them alone), never as `actionable`, and no message, page, count or central report mentions them. `worker.infra: true` wins |
 | `worker.report` | `ATUALIZA_REPORT` | `daily 9` | `daily HOUR`, `WEEKDAY HOUR` (`monday 9`) or `off`: the worker's first schedule (daily), and on the command line the first round at or after that hour sends it |
 | `worker.report_url` | `ATUALIZA_REPORT_URL` | | the page, for the link in long messages |
 | `worker.max_chars` | `ATUALIZA_MAX_CHARS` | `1200` | longest message; past it, the first lines and that link |

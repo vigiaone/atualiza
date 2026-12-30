@@ -33,7 +33,9 @@ func actionable(st string) bool {
 var preRE = regexp.MustCompile(`(?i)(rc|beta|alpha|dev|nightly|pre|test|snapshot|edge|main|master|latest|unstable|canary|debug|sha-|windows|arm64|amd64|arm-)`)
 
 var tagRE = regexp.MustCompile(`^([a-zA-Z_-]*?)(\d+(?:\.\d+)*)(.*)$`)
-var buildRE = regexp.MustCompile(`^-(\d+)$`)
+
+// a build or revision: "-3", and the "+rke2r1" and "+k3s1" of Rancher's Kubernetes releases
+var buildRE = regexp.MustCompile(`^(?:-|\+rke2r|\+k3s)(\d+)$`)
 
 // underscoreRE: a name, then a version with "_" between its numbers (at least two)
 var underscoreRE = regexp.MustCompile(`^[a-zA-Z][a-zA-Z-]*_(\d+(?:_\d+)+)$`)
@@ -44,7 +46,7 @@ type tag struct {
 	pre   string
 	nums  []int
 	suf   string
-	build bool // the last component is a build/revision suffix ("-3")
+	build bool // the last component is a build/revision suffix ("-3", "+rke2r1")
 }
 
 func parseTag(s string) (tag, bool) {

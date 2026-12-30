@@ -27,6 +27,7 @@ type Item struct {
 	Tag       string  `json:"tag"`
 	Data      string  `json:"data,omitempty"` // "db", "pvc", "db,pvc": the app keeps state
 	Infra     bool    `json:"infra,omitempty"`
+	Quiet     bool    `json:"quiet,omitempty"` // infrastructure under worker.infra_api: only the API lists it
 	Verdict   Verdict `json:"verdict"`
 
 	watch *Rule // watch entries: where their releases live

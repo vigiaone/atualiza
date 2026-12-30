@@ -103,11 +103,12 @@ type apiItem struct {
 	Compose    string `json:"compose,omitempty"`
 	Data       string `json:"data,omitempty"`
 	Infra      bool   `json:"infra,omitempty"`
+	Quiet      bool   `json:"quiet,omitempty"`
 	Actionable bool   `json:"actionable"`
 	New        bool   `json:"new"`
 }
 
-// GET /api/v1/items?status=&level=&source=&where=&image=&actionable=1&new=1&limit=&offset=:
+// GET /api/v1/items?status=&level=&source=&where=&image=&actionable=1&quiet=1&new=1&limit=&offset=:
 // every image of the last round, one per place it runs.
 func (s *server) apiItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -116,8 +117,8 @@ func (s *server) apiItems(w http.ResponseWriter, r *http.Request) {
 	page, err := api.ParsePage(r)
 	if err != nil || !oneOf(status, apiStatuses) || !oneOf(level, apiLevels) || !oneOf(source, apiSources) ||
 		!apiText.MatchString(where) || !apiText.MatchString(image) ||
-		!oneOf(q.Get("actionable"), []string{"1"}) || !oneOf(q.Get("new"), []string{"1"}) {
-		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, "status, level and source from the documented lists; where and image up to 200 printable characters; actionable=1, new=1; limit 1-200")
+		!oneOf(q.Get("actionable"), []string{"1"}) || !oneOf(q.Get("quiet"), []string{"1"}) || !oneOf(q.Get("new"), []string{"1"}) {
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, "status, level and source from the documented lists; where and image up to 200 printable characters; actionable=1, new=1, quiet=1; limit 1-200")
 		return
 	}
 	rep, st, ok := s.apiReport(w)
@@ -129,8 +130,8 @@ func (s *server) apiItems(w http.ResponseWriter, r *http.Request) {
 	for _, it := range rep.Items {
 		v := apiItem{Image: it.Image, Tag: it.Tag, Status: it.Verdict.Status, Latest: it.Verdict.Latest,
 			Level: it.Verdict.Level, Pin: it.Verdict.Pin, Source: it.Source, Where: it.Where, Namespace: it.Namespace,
-			Container: it.Container, Compose: it.Compose, Data: it.Data, Infra: it.Infra,
-			Actionable: actionable(it.Verdict.Status), New: fresh[key(it)]}
+			Container: it.Container, Compose: it.Compose, Data: it.Data, Infra: it.Infra, Quiet: it.Quiet,
+			Actionable: actionable(it.Verdict.Status) && !it.Quiet, New: fresh[key(it)]}
 		switch {
 		case status != "" && !strings.EqualFold(v.Status, status),
 			level != "" && v.Level != level,
@@ -138,6 +139,7 @@ func (s *server) apiItems(w http.ResponseWriter, r *http.Request) {
 			where != "" && !strings.Contains(v.Where, where),
 			image != "" && !strings.Contains(v.Image, image),
 			q.Get("actionable") == "1" && !v.Actionable,
+			q.Get("quiet") == "1" && !v.Quiet,
 			q.Get("new") == "1" && !v.New:
 			continue
 		}
@@ -195,7 +197,7 @@ func (s *server) apiUpdates(w http.ResponseWriter, r *http.Request) {
 		Images  int         `json:"images"`
 		Notes   []string    `json:"notes"`
 		Updates []apiUpdate `json:"updates"`
-	}{version, api.Time(rep.At), len(rep.Items), notes, out})
+	}{version, api.Time(rep.At), len(told(rep.Items)), notes, out})
 }
 
 type apiMonitor struct {

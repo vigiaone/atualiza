@@ -5,6 +5,17 @@ published as `registry.gutocarvalho.net/images/atualiza:<version>-<build>`.
 
 
 
+## 1.8.0 — 2026-12-29
+
+### Added
+- `worker.infra_api: true` checks the databases, caches and base images for the API alone:
+  `/api/v1/items` lists them with `quiet: true` (`?quiet=1` for them alone), never as `actionable`. No message, page, count or report to the central
+  platform mentions them. Off by default; `worker.infra: true` still treats them as any other image.
+
+### Fixed
+- RKE2 and K3s releases (`v1.37.4+rke2r1`) are compared with their revision, so a second build of the
+  same version (`+rke2r2`) is seen as newer.
+
 ## 1.7.0 — 2026-12-27
 
 ### Changed

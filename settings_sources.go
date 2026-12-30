@@ -79,7 +79,7 @@ func (s *server) renderSources(w http.ResponseWriter, r *http.Request, status in
 		for i := range v.SSH {
 			ssh[v.SSH[i].Name] = &v.SSH[i]
 		}
-		for _, it := range rep.Items {
+		for _, it := range told(rep.Items) {
 			switch it.Source {
 			case "k8s":
 				v.GitImages++

@@ -44,6 +44,7 @@ import (
 type workerYAML struct {
 	Sources        []string     `yaml:"sources"`
 	Infra          *bool        `yaml:"infra"`
+	InfraAPI       *bool        `yaml:"infra_api"`
 	Report         *string      `yaml:"report"`
 	ReportURL      *string      `yaml:"report_url"`
 	MaxChars       *int         `yaml:"max_chars"`
@@ -153,6 +154,7 @@ var fileKeys = []fileKey{
 	{key: "timezone", env: "ATUALIZA_TIMEZONE"},
 	{key: "worker.sources", env: "ATUALIZA_SOURCES"},
 	{key: "worker.infra", env: "ATUALIZA_INFRA"},
+	{key: "worker.infra_api", env: "ATUALIZA_INFRA_API"},
 	{key: "worker.report", env: "ATUALIZA_REPORT"},
 	{key: "worker.report_url", env: "ATUALIZA_REPORT_URL"},
 	{key: "worker.max_chars", env: "ATUALIZA_MAX_CHARS"},
@@ -426,6 +428,7 @@ func parseSettings(y *configYAML) (fileSettings, error) {
 	if w := y.Worker; w != nil {
 		p.lst("worker.sources", " ", w.Sources, false)
 		p.boolean("worker.infra", w.Infra, "yes", "no")
+		p.boolean("worker.infra_api", w.InfraAPI, "yes", "no")
 		p.str("worker.report", w.Report)
 		p.str("worker.report_url", w.ReportURL)
 		p.num("worker.max_chars", w.MaxChars)

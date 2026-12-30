@@ -21,7 +21,8 @@ timezone: UTC                 # the schedule's default and the times on the pane
 
 worker:
   sources: [watch]            # what a round lists: k8s, ssh, watch; add k8s and ssh once their part below is set
-  infra: false                # true: also the infrastructure images of the manifests
+  infra: false                # true: also databases, caches and base images, as any other image
+  infra_api: false            # true: those only in the API (/api/v1/items), never in a message or on the page
   report: daily 9             # the report's default (daily HOUR, WEEKDAY HOUR or off); then Settings → Schedule
   report_url: https://atualiza.example.org   # long messages link to the panel
   max_chars: 1200             # longest message (at least 200)

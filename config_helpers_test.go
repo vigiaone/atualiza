@@ -34,7 +34,7 @@ func fileFromEnv(t *testing.T, scope string, getenv func(string) string) []byte 
 				t.Fatalf("%s: %v", k.env, err)
 			}
 			val = n
-		case "worker.infra":
+		case "worker.infra", "worker.infra_api":
 			val = v == "yes"
 		case "panel.sign_in.oidc.end_session":
 			val = v == "on"

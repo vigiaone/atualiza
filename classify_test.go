@@ -21,6 +21,11 @@ func TestClassify(t *testing.T) {
 		{"11146-1", []string{"11248", "11146-2", "11146-1"}, Verdict{StBehind, "11248", "major", ""}},
 		{"latest", []string{"latest", "1.4.2", "1.4", "nightly"}, Verdict{StLatest, "1.4.2", "", ""}},
 		{"17", []string{"17.6", "17.5", "18.1", "17"}, Verdict{StFloating, "18.1", "major", "17.6"}},
+		// not in versions.py: the revision of an RKE2 or K3s release
+		{"v1.37.4+rke2r1", []string{"v1.38.0-rc3+rke2r1", "v1.37.4+rke2r1", "v1.37.4-rc4+rke2r1", "v1.36.8+rke2r1"}, Verdict{StOK, "v1.37.4+rke2r1", "", ""}},
+		{"v1.37.4+rke2r1", []string{"v1.37.4+rke2r2", "v1.37.4+rke2r1"}, Verdict{StBehind, "v1.37.4+rke2r2", "patch", ""}},
+		{"v1.37.4+rke2r1", []string{"v1.38.0+rke2r2", "v1.37.5+rke2r1"}, Verdict{StBehind, "v1.38.0+rke2r2", "minor", ""}},
+		{"v1.37.4+k3s1", []string{"v1.37.4+k3s2"}, Verdict{StBehind, "v1.37.4+k3s2", "patch", ""}},
 		{"2026.5.1", []string{"2026.6.0", "2026.5.2"}, Verdict{StBehind, "2026.6.0", "minor", ""}},
 		{"1.0", []string{"2.0.0", "1.0.1"}, Verdict{StFloating, "2.0.0", "major", "1.0.1"}},
 		{"version-2026.5.1", []string{"version-2026.6.0", "version-2026.5.1"}, Verdict{StBehind, "version-2026.6.0", "minor", ""}},

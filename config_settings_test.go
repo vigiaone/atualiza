@@ -333,7 +333,7 @@ func TestErrorsNeverShowValues(t *testing.T) {
 	const bad = "zz-SENTINEL-9"
 	env := mapEnv(map[string]string{"ATUALIZA_SECRET": fakeSecret, "ATUALIZA_AUTH_KEY": fakeAuthKey})
 	for _, k := range fileKeys {
-		if k.key == "worker.max_chars" || k.key == "worker.infra" || k.key == "panel.sign_in.oidc.end_session" {
+		if k.key == "worker.max_chars" || k.key == "worker.infra" || k.key == "worker.infra_api" || k.key == "panel.sign_in.oidc.end_session" {
 			continue // numbers and booleans: confkit's decode error, which never shows a value
 		}
 		val := bad

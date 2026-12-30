@@ -105,7 +105,7 @@ const (
 // centralRound is the round for the platform, fitted to its limits.
 func centralRound(rep *Report, st *State) report.AtualizaRound {
 	ups, behind, fresh, major := panelUpdates(rep, st)
-	r := report.AtualizaRound{At: rep.At, Total: len(rep.Items), Behind: behind, New: fresh, Major: major}
+	r := report.AtualizaRound{At: rep.At, Total: len(told(rep.Items)), Behind: behind, New: fresh, Major: major}
 	for _, u := range ups {
 		if len(r.Updates) == maxCentralUpdates {
 			break

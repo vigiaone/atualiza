@@ -105,11 +105,23 @@ type Update struct {
 	From   []string // where it was found: k8s, ssh, watch, web, kube (the page shows them)
 }
 
-// group the actionable items by image:tag, sorted major first.
+// told: the items people hear about. The quiet ones (worker.infra_api) stay in the saved round
+// for /api/v1/items and out of messages, pages, counts and the platform.
+func told(items []Item) []Item {
+	out := make([]Item, 0, len(items))
+	for _, it := range items {
+		if !it.Quiet {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// group the actionable items by image:tag, sorted major first; never the quiet ones.
 func group(items []Item) []Update {
 	by := map[string]*Update{}
 	for _, it := range items {
-		if !actionable(it.Verdict.Status) {
+		if it.Quiet || !actionable(it.Verdict.Status) {
 			continue
 		}
 		k := key(it)

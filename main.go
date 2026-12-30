@@ -33,6 +33,7 @@ import (
 type config struct {
 	sources    map[string]bool
 	infra      bool
+	infraAPI   bool // infrastructure images checked for the API alone
 	rulesFile  string
 	dataDir    string
 	lang       string
@@ -104,6 +105,7 @@ func loadConfigFrom(get func(string) string) (*config, error) {
 	c := &config{
 		sources:       map[string]bool{},
 		infra:         e("ATUALIZA_INFRA", "no") == "yes",
+		infraAPI:      e("ATUALIZA_INFRA_API", "no") == "yes",
 		dataDir:       e("ATUALIZA_DATA", "/data"),
 		lang:          e("ATUALIZA_LANG", "en"),
 		pushURL:       e("ATUALIZA_PUSH_URL", ""),
@@ -486,7 +488,8 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	}
 	kept := items[:0]
 	for _, it := range items {
-		if (it.Infra && !c.infra) || (it.watch == nil && where(rules, it.Image).Kind == "ignore") {
+		it.Quiet = it.Infra && !c.infra
+		if (it.Quiet && !c.infraAPI) || (it.watch == nil && where(rules, it.Image).Kind == "ignore") {
 			continue
 		}
 		kept = append(kept, it)
@@ -576,7 +579,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 		}
 		out = &outgoing{What: "news", Header: h, List: news, N: len(news)}
 	}
-	summaryLine := fmt.Sprintf("%d images, %d behind, %d new", len(items), len(ups), len(news))
+	summaryLine := fmt.Sprintf("%d images, %d behind, %d new", len(told(items)), len(ups), len(news))
 	if summary {
 		summaryLine += ", report sent"
 	}
@@ -642,7 +645,7 @@ func run(ctx context.Context, c *config, store *Store, o roundOpts) (string, err
 	for _, f := range store.afterRound { // after the state: the platform sees what the panel shows
 		f(ctx, &rep, st)
 	}
-	push(c, "up", fmt.Sprintf("%d images, %d behind", len(items), len(ups)))
+	push(c, "up", fmt.Sprintf("%d images, %d behind", len(told(items)), len(ups)))
 	return summaryLine, nil
 }
 
