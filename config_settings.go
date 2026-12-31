@@ -14,6 +14,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	selfrelease "gitlab.gutocarvalho.net/open/base/goweb/release"
 )
@@ -95,6 +96,8 @@ type panelYAML struct {
 	// Metrics is the /metrics listener (goweb metrics, its decision 0018). The panel's alone: the
 	// worker runs on the host's network, where ":9090" would be every interface.
 	Metrics metrics.Config `yaml:"metrics"`
+	// Feedback: the links to report a problem or ask for a feature (goweb feedback, its decision 0029)
+	Feedback feedback.Config `yaml:"feedback"`
 	// Updates: the daily lookup of new versions of atualiza itself (goweb release, its decision 0022).
 	Updates selfrelease.Config `yaml:"updates"`
 }
@@ -197,6 +200,9 @@ var fileKeys = []fileKey{
 	{key: "panel.sign_in.local.users_file", env: "ATUALIZA_USERS_FILE"},
 	{key: "panel.sign_in.local.totp_level", env: "ATUALIZA_TOTP_LEVEL"},
 	{key: "panel.metrics.listen", env: "ATUALIZA_METRICS_LISTEN"},
+	{key: "panel.feedback.show", env: "ATUALIZA_FEEDBACK_SHOW"},
+	{key: "panel.feedback.url", env: "ATUALIZA_FEEDBACK_URL"},
+	{key: "panel.feedback.help", env: "ATUALIZA_FEEDBACK_HELP"},
 	{key: "panel.updates.check", env: "ATUALIZA_UPDATES_CHECK"},
 }
 
@@ -464,6 +470,18 @@ func parseSettings(y *configYAML) (fileSettings, error) {
 		p.str("panel.monitors_file", pn.MonitorsFile)
 		if pn.Metrics.Listen != "" {
 			p.f.set["panel.metrics.listen"] = pn.Metrics.Listen
+		}
+		if v := pn.Feedback.Show; v != nil {
+			p.f.set["panel.feedback.show"] = strconv.FormatBool(*v)
+		}
+		if v := pn.Feedback.URL; v != "" {
+			p.f.set["panel.feedback.url"] = v
+		}
+		if v := pn.Feedback.Help; v != "" {
+			p.f.set["panel.feedback.help"] = v
+		}
+		if err := pn.Feedback.Check(); err != nil {
+			p.errs = append(p.errs, fmt.Errorf("panel.%w", err))
 		}
 		if err := pn.Metrics.Check(); err != nil {
 			p.errs = append(p.errs, fmt.Errorf("panel.%w", err))

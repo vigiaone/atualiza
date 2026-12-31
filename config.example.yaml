@@ -55,6 +55,12 @@ panel:
   site_url: https://example.org
   # monitors_file: /audit/monitors.json     # 0.4's web monitors file, imported once (default <audit dir>/monitors.json)
   trusted_proxies: [172.18.0.0/16]          # believe X-Forwarded-For only from these
+  # The links to report a problem or ask for a feature on Relata: plain links, nothing is sent until a click.
+  # show: false takes them off; url names another Relata.
+  feedback:
+    show: true
+    url: https://relata.gutocarvalho.net
+    help: https://help.example.org   # adds a line on where problems with a person's account go
   # /metrics for Prometheus, off when left out. It asks for no token: never publish it beyond
   # 127.0.0.1 nor through the reverse proxy. Changes on restart.
   metrics:

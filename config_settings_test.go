@@ -209,7 +209,8 @@ func TestProductionPanelSame016(t *testing.T) {
 	if want.loc.String() != got.loc.String() {
 		t.Errorf("timezone: %s, want %s", got.loc, want.loc)
 	}
-	want.updates = true // new in 1.6, on unless the file says otherwise
+	want.updates = true                        // new in 1.6, on unless the file says otherwise
+	want.feedback = feedbackConfig("", "", "") // new in 1.9, the same
 	w, g := want, got
 	w.loc, g.loc = nil, nil
 	if !reflect.DeepEqual(w, g) {

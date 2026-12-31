@@ -8,6 +8,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth/authdb"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 )
 
 // Sign-in comes from open/gcn/goweb/auth: Mastodon roles (the default, as before),
@@ -61,6 +62,7 @@ func (s *server) newAuth() (*auth.Auth, error) {
 	ac.HTTPClient = s.client
 	ac.Title, ac.Family, ac.Version = "atualiza", s.cfg.family, version
 	ac.Lang = s.language
+	ac.Feedback = func(lang string) feedback.View { return s.cfg.feedback.View("atualiza", version, lang) }
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, key string) {
 		if key == auth.ErrUpstream {
 			key = "instance" // the page's text for it

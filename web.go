@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
 	"io/fs"
@@ -57,9 +58,10 @@ type webConfig struct {
 	trustedProxies            string // panel.trusted_proxies, for the API tokens' failure limit
 	authDB                    string // ATUALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
 	loc                       *time.Location
-	auth                      auth.Config    // from panel.sign_in (open/base/goweb)
-	updates                   bool           // panel.updates.check: look up new versions of atualiza once a day
-	metrics                   metrics.Config // panel.metrics: the /metrics listener; off when empty
+	auth                      auth.Config     // from panel.sign_in (open/base/goweb)
+	updates                   bool            // panel.updates.check: look up new versions of atualiza once a day
+	metrics                   metrics.Config  // panel.metrics: the /metrics listener; off when empty
+	feedback                  feedback.Config // panel.feedback: the links to report a problem
 }
 
 // loadWebConfigFrom builds the panel's config from get, the file's panel view
@@ -84,6 +86,7 @@ func loadWebConfigFrom(get func(string) string) (webConfig, error) {
 		authDB:         e(authDBEnv, ""),
 		trustedProxies: get("ATUALIZA_TRUSTED_PROXIES"),
 		metrics:        metrics.Config{Listen: get("ATUALIZA_METRICS_LISTEN")},
+		feedback:       feedbackConfig(get("ATUALIZA_FEEDBACK_SHOW"), get("ATUALIZA_FEEDBACK_URL"), get("ATUALIZA_FEEDBACK_HELP")),
 		updates:        get("ATUALIZA_UPDATES_CHECK") != "false",
 	}
 	c.monitorsFile = e("ATUALIZA_MONITORS", filepath.Join(c.auditDir, "monitors.json"))
@@ -324,6 +327,7 @@ type row struct {
 }
 
 type pageView struct {
+	Feedback feedback.View // where to report a problem
 	T        map[string]string
 	Lang     string
 	Version  string
@@ -389,7 +393,8 @@ func (s *server) view(w http.ResponseWriter, r *http.Request) pageView {
 	lang := s.language(w, r)
 	u, ok := s.auth.User(r)
 	return pageView{T: webTexts(lang), Lang: lang, Version: version, Release: s.latest.View("atualiza", version, lang, ok && u.Level >= auth.Admin), Family: s.cfg.family,
-		Site: s.cfg.site, SiteURL: s.cfg.siteURL, AuthKind: s.authKind}
+		Feedback: s.cfg.feedback.View("atualiza", version, lang),
+		Site:     s.cfg.site, SiteURL: s.cfg.siteURL, AuthKind: s.authKind}
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -624,4 +629,10 @@ func publicAssets(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// feedbackConfig is the file's feedback section: the links to report a problem (goweb feedback).
+func feedbackConfig(show, url, help string) feedback.Config {
+	on := show != "false"
+	return feedback.Config{Show: &on, URL: url, Help: help}
 }
